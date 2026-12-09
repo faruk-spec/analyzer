@@ -347,12 +347,12 @@ object ColourPredictionModel {
         val z24 = if (n24 >= 8.0) (g24 - 0.5 * n24) / sqrt(0.25 * n24) else 0.0
 
         return when {
-            n24 >= 16.0 && abs(z24) >= 1.90 -> {
-                // Statistically extreme saturation in 24 draws -> mean-reversion pull
-                val reversion = if (z24 > 0) -0.10 else 0.10
+            n24 >= 20.0 && abs(z24) >= 2.25 && ((p12 - 0.5) * z24 < 0.0) -> {
+                // Only mean-revert when extreme saturation AND short window is already turning
+                val reversion = if (z24 > 0) -0.09 else 0.09
                 (0.50 + reversion).coerceIn(0.35, 0.65)
             }
-            abs(z24) >= 0.75 && ((p12 - 0.5) * (p24 - 0.5) > 0.0) -> {
+            abs(z24) >= 0.70 && ((p12 - 0.5) * (p24 - 0.5) > 0.0) -> {
                 // Short and medium horizons aligned -> regime persistence
                 (0.50 + (p12 - 0.5) * 0.45 + (p24 - 0.5) * 0.30 + (p60 - 0.5) * 0.15).coerceIn(0.35, 0.65)
             }
@@ -661,11 +661,11 @@ object ColourPredictionModel {
         val defaultWeights = List(numModels) { 1.0 }
         val defaultHits = List(numModels) { 50.0 }
 
-        if (n < 14) {
+        if (n < 8) {
             return CalibrationResult(defaultWeights, defaultHits, 50.0, 50.0, 0)
         }
 
-        val startIdx = max(10, n - 35)
+        val startIdx = max(5, n - 35)
         val brierSums = DoubleArray(numModels)
         val hits = IntArray(numModels)
         val counts = IntArray(numModels)
@@ -685,10 +685,10 @@ object ColourPredictionModel {
 
             // Current online weights from steps before t
             val curWeights = DoubleArray(numModels) { idx ->
-                if (counts[idx] < 4) 1.0 else {
+                if (counts[idx] < 3) 1.0 else {
                     val meanBrier = brierSums[idx] / counts[idx]
-                    val skill = (0.25 - meanBrier) * 18.0
-                    exp(skill.coerceIn(-1.0, 1.0))
+                    val skill = (0.25 - meanBrier) * 28.0
+                    exp(skill.coerceIn(-1.2, 1.2))
                 }
             }
 
@@ -716,8 +716,8 @@ object ColourPredictionModel {
         val finalWeights = (0 until numModels).map { idx ->
             if (counts[idx] == 0) 1.0 else {
                 val meanBrier = brierSums[idx] / counts[idx]
-                val skill = (0.25 - meanBrier) * 18.0
-                exp(skill.coerceIn(-1.0, 1.0))
+                val skill = (0.25 - meanBrier) * 28.0
+                exp(skill.coerceIn(-1.2, 1.2))
             }
         }
         val finalHits = (0 until numModels).map { idx ->

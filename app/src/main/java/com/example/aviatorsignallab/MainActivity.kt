@@ -758,6 +758,7 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
             val audit = auditMap[draw.periodId]
             val hitBadge = when {
                 audit == null -> ""
+                audit.predictedColour == ColourChoice.HOLD -> " [HOLD]"
                 audit.isColourWin -> " [HIT]"
                 else -> " [MISS]"
             }
@@ -771,6 +772,7 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                         this@MainActivity,
                         when {
                             audit == null -> R.color.text_primary
+                            audit.predictedColour == ColourChoice.HOLD -> R.color.text_secondary
                             audit.isColourWin -> R.color.accent_emerald
                             else -> R.color.accent_rose
                         }
