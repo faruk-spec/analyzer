@@ -79,7 +79,7 @@ class ColourPredictionEngine(
     private val _engineStatus = MutableLiveData("STANDBY")
     val engineStatus: LiveData<String> = _engineStatus
 
-    private val protocolEngine = ColourProtocolEngine(object : ColourProtocolEngine.Listener {
+    private val protocolEngine: ColourProtocolEngine = ColourProtocolEngine(object : ColourProtocolEngine.Listener {
         override fun onRoomUpdated(
             room: ColourRoom,
             issue: ColourIssueInfo,
