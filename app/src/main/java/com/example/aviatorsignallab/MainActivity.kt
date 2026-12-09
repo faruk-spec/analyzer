@@ -310,7 +310,7 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 sheet.tvAuditCountBadge.text = "${stats.totalAudited} Audited"
                 sheet.tvAuditColourAcc.text = "${"%.0f".format(stats.colourWinPct)}% (${stats.colourWins})"
                 sheet.tvAuditSizeAcc.text = "${"%.0f".format(stats.sizeWinPct)}% (${stats.sizeWins})"
-                sheet.tvAuditDigitAcc.text = "${"%.0f".format(stats.digitWinPct)}%"
+                sheet.tvAuditDigitAcc.text = "${"%.0f".format(stats.digitWinPct)}% (${stats.digitWins})"
 
                 val sign = if (stats.netUnitsProfit >= 0) "+" else ""
                 sheet.tvAuditNetSummary.text =
@@ -517,12 +517,15 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     private fun renderColourPrediction(pred: ColourPrediction) {
         val sheet = binding.bottomSheetResearch
 
-        // 1. Top HUD Signal Pill
+        // 1. Top HUD Signal Pill + Primary Number Ball
         val hudSignal = binding.tvHudColourSignal
+        val sizeTag = if (pred.predictedSize.name != "HOLD") pred.predictedSize.name else {
+            if (pred.bigProbabilityPct >= pred.smallProbabilityPct) "BIG" else "SMALL"
+        }
         if (!pred.isActionable || pred.recommendedMarket == "HOLD") {
             val leanTag = when (pred.predictedColour) {
-                ColourChoice.GREEN -> "HOLD (G ${pred.greenProbabilityPct.toInt()}%)"
-                ColourChoice.RED -> "HOLD (R ${pred.redProbabilityPct.toInt()}%)"
+                ColourChoice.GREEN -> "HOLD • G/${sizeTag.take(1)}"
+                ColourChoice.RED -> "HOLD • R/${sizeTag.take(1)}"
                 ColourChoice.HOLD -> "HOLD"
             }
             hudSignal.text = leanTag
@@ -531,7 +534,7 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 ContextCompat.getColor(this, R.color.bg_card)
             )
         } else {
-            hudSignal.text = "${pred.recommendedTarget} ${pred.primaryConfidencePct}%"
+            hudSignal.text = "${pred.recommendedTarget} • $sizeTag ${pred.primaryConfidencePct}%"
             val (fgColor, bgColor) = when (pred.recommendedTarget) {
                 "GREEN" -> R.color.wingo_green to R.color.tint_green_bg
                 "RED" -> R.color.wingo_red to R.color.tint_red_bg
@@ -542,6 +545,16 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
             hudSignal.backgroundTintList = android.content.res.ColorStateList.valueOf(
                 ContextCompat.getColor(this, bgColor)
             )
+        }
+
+        val topDigit = pred.topDigits.firstOrNull()
+        if (topDigit != null) {
+            binding.tvHudColourDigit.text = topDigit.digit.toString()
+            val bg = ContextCompat.getDrawable(this, R.drawable.bg_wingo_ball)?.mutate()
+            bg?.setTint(digitDisplayColor(topDigit.baseColour, topDigit.isViolet))
+            binding.tvHudColourDigit.background = bg
+        } else {
+            binding.tvHudColourDigit.text = "-"
         }
 
         // 2. Studio Card
@@ -614,7 +627,14 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
 
         sheet.tvPredReasoning.text = "${pred.modelConsensus} • ${pred.reasoning}"
 
-        // Top-3 Digit Balls
+        // Top-3 Digit Balls & Summary
+        if (pred.topDigits.isNotEmpty()) {
+            val combinedPct = pred.topDigits.sumOf { it.probabilityPct }
+            sheet.tvPredNumbersSummary.text =
+                "Pick #${pred.topDigits.first().digit} • Top-3 ${"%.0f".format(combinedPct)}%"
+        } else {
+            sheet.tvPredNumbersSummary.text = "Primary -- • Top-3 --%"
+        }
         sheet.llTopDigitsContainer.removeAllViews()
         for (digitInfo in pred.topDigits) {
             val pill = LinearLayout(this).apply {
@@ -756,11 +776,12 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 setPadding(0, dp(5), 0, dp(5))
             }
             val audit = auditMap[draw.periodId]
+            val numTag = if (audit?.isDigitWin == true) " #" else ""
             val hitBadge = when {
                 audit == null -> ""
-                !audit.isActionable -> " [HOLD]"
-                audit.isPrimaryWin -> " [HIT]"
-                else -> " [MISS]"
+                !audit.isActionable -> " [HOLD$numTag]"
+                audit.isPrimaryWin -> " [HIT$numTag]"
+                else -> " [MISS$numTag]"
             }
             val tvPeriod = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f)
@@ -892,6 +913,9 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         }
 
         binding.tvHudColourSignal.setOnClickListener {
+            bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+        binding.tvHudColourDigit.setOnClickListener {
             bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
 
