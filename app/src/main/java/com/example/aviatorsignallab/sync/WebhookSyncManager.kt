@@ -2,6 +2,7 @@ package com.example.aviatorsignallab.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.aviatorsignallab.BuildConfig
 import com.example.aviatorsignallab.model.GameRound
 import com.example.aviatorsignallab.model.LiveEvent
 import com.google.gson.Gson
@@ -69,7 +70,7 @@ class WebhookSyncManager(private val context: Context) {
             val request = Request.Builder()
                 .url(url)
                 .post(requestBody)
-                .addHeader("User-Agent", "AviatorSignalLab/1.0.2")
+                .addHeader("User-Agent", "AviatorSignalLab/${BuildConfig.VERSION_NAME}")
                 .build()
 
             client.newCall(request).execute().use { resp ->

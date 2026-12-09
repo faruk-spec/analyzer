@@ -1,34 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_primary">#0B0F19</color>
-    <color name="bg_secondary">#131B2E</color>
-    <color name="bg_card">#1A243B</color>
-    <color name="bg_card_border">#2A3B5C</color>
-    <color name="bg_hud_overlay">#CC0B0F19</color>
+    <color name="bg_primary">#080C14</color>
+    <color name="bg_secondary">#0E1422</color>
+    <color name="bg_card">#131B2E</color>
+    <color name="bg_well">#0A0F1C</color>
+    <color name="bg_card_border">#1F2D47</color>
+    <color name="bg_hud_overlay">#CC080C14</color>
 
-    <color name="text_primary">#F1F5F9</color>
+    <color name="text_primary">#F8FAFC</color>
     <color name="text_secondary">#94A3B8</color>
     <color name="text_muted">#64748B</color>
 
-    <!-- Primary Accent (Electric Sapphire Blue - Replaced Cyan) -->
-    <color name="accent_cyan">#3B82F6</color>
+    <!-- Core Brand & Telemetry Accents -->
+    <color name="accent_cyan">#38BDF8</color>
     <color name="accent_blue">#3B82F6</color>
     <color name="accent_blue_glow">#60A5FA</color>
-    <color name="accent_purple">#8B5CF6</color>
+    <color name="accent_purple">#A855F7</color>
     <color name="accent_emerald">#10B981</color>
     <color name="accent_amber">#F59E0B</color>
-    <color name="accent_rose">#F43F5E</color>
+    <color name="accent_rose">#EF4444</color>
 
+    <!-- Semantic Status Colors -->
     <color name="status_connected">#10B981</color>
     <color name="status_analyzing">#3B82F6</color>
     <color name="status_idle">#64748B</color>
     <color name="status_crash">#EF4444</color>
 
-    <!-- WinGo Specific Game Colors -->
+    <!-- Colour Prediction Game Palette -->
     <color name="wingo_red">#EF4444</color>
     <color name="wingo_green">#10B981</color>
-    <color name="wingo_violet">#9333EA</color>
+    <color name="wingo_violet">#A855F7</color>
     <color name="wingo_big">#F59E0B</color>
-    <color name="wingo_small">#3B82F6</color>
+    <color name="wingo_small">#38BDF8</color>
     <color name="wingo_dragon">#F43F5E</color>
+
+    <!-- Subtle Tinted Pill Surfaces -->
+    <color name="tint_green_bg">#163529</color>
+    <color name="tint_red_bg">#36151C</color>
+    <color name="tint_violet_bg">#28183D</color>
+    <color name="tint_amber_bg">#332411</color>
+    <color name="tint_blue_bg">#132645</color>
 </resources>

@@ -499,18 +499,26 @@ object ScriptInjector {
                     window.__aviatorCurrentMult = mult;
                     window.__aviatorFlightActive = active;
                     if (!active) {
-                        window.__lastCrashTime = performance.now();
+                        purgeAllRoundDataLocally();
                     }
                     var iframes = document.querySelectorAll('iframe');
                     for (var i = 0; i < iframes.length; i++) {
                         try {
                             if (iframes[i].contentWindow) {
-                                iframes[i].contentWindow.postMessage({ __aviatorSyncMult: mult, __aviatorFlightActive: active }, '*');
+                                iframes[i].contentWindow.postMessage({
+                                    __aviatorSyncMult: mult,
+                                    __aviatorFlightActive: active,
+                                    __aviatorPurge: !active
+                                }, '*');
                             }
                         } catch(e) {}
                     }
                     if (window.top && window.top !== window) {
-                        window.top.postMessage({ __aviatorSyncMult: mult, __aviatorFlightActive: active }, '*');
+                        window.top.postMessage({
+                            __aviatorSyncMult: mult,
+                            __aviatorFlightActive: active,
+                            __aviatorPurge: !active
+                        }, '*');
                     }
                 } catch(e) {}
             };
@@ -549,24 +557,6 @@ object ScriptInjector {
                 }
                 setInterval(cleanBannersAndModals, 600);
             } catch(e) {}
-
-            // Direct Android Bridge synchronization for flight state and multiplier
-            window.__syncFlight = function(mult, active) {
-                try {
-                    window.__aviatorCurrentMult = mult;
-                    window.__aviatorFlightActive = active;
-                    if (!active) {
-                        purgeAllRoundDataLocally();
-                    }
-                    if (window.top && window.top !== window) {
-                        window.top.postMessage({
-                            __aviatorSyncMult: mult,
-                            __aviatorFlightActive: active,
-                            __aviatorPurge: !active
-                        }, '*');
-                    }
-                } catch(e) {}
-            };
 
             // 8. Adaptive Animation Micro-Blink & Render Hitch Detector (Fires BEFORE Crash)
             // Monitors requestAnimationFrame frame deltas against dynamic device refresh rate (60Hz, 90Hz, 120Hz).
@@ -716,6 +706,63 @@ object ScriptInjector {
                     } catch(e) {}
                 }
                 setInterval(checkAviatorDom, 120);
+            } catch(e) {}
+
+            // 10. Real-Time WinGo / Colour Prediction DOM Sync
+            try {
+                var lastWingoPeriod = "";
+                var lastWingoRemaining = -1;
+                var lastWingoRoom = "";
+
+                function checkWingoDom() {
+                    try {
+                        var text = document.body ? document.body.innerText : "";
+                        if (!text || (text.indexOf("WinGo") === -1 && text.indexOf("wingo") === -1)) return;
+
+                        var activeRoom = "WinGo_30S";
+                        var tabs = document.querySelectorAll('.van-tab--active, .active, [class*="active"], [class*="select"]');
+                        for (var t = 0; t < tabs.length; t++) {
+                            var tabText = (tabs[t].innerText || "").toLowerCase();
+                            if (tabText.indexOf("30s") !== -1 || tabText.indexOf("30sec") !== -1) { activeRoom = "WinGo_30S"; break; }
+                            if (tabText.indexOf("3") !== -1 && tabText.indexOf("min") !== -1) { activeRoom = "WinGo_3M"; break; }
+                            if (tabText.indexOf("5") !== -1 && tabText.indexOf("min") !== -1) { activeRoom = "WinGo_5M"; break; }
+                            if (tabText.indexOf("1") !== -1 && tabText.indexOf("min") !== -1) { activeRoom = "WinGo_1M"; break; }
+                        }
+
+                        var periodMatch = text.match(/\b(202\d{12,16})\b/);
+                        var currentPeriod = periodMatch ? periodMatch[1] : "";
+
+                        // Match either "0 0 : 4 8" split flip-card digits OR "00:48"
+                        var splitMatch = text.match(/(\d)\s*(\d)\s*:\s*(\d)\s*(\d)/);
+                        var stdMatch = text.match(/(\d{1,2})\s*:\s*(\d{2})/);
+                        var remainingSecs = -1;
+                        if (splitMatch) {
+                            var mins = parseInt(splitMatch[1] + splitMatch[2], 10);
+                            var secs = parseInt(splitMatch[3] + splitMatch[4], 10);
+                            remainingSecs = mins * 60 + secs;
+                        } else if (stdMatch) {
+                            var mins2 = parseInt(stdMatch[1], 10);
+                            var secs2 = parseInt(stdMatch[2], 10);
+                            remainingSecs = mins2 * 60 + secs2;
+                        }
+
+                        if (currentPeriod && remainingSecs >= 0 &&
+                            (currentPeriod !== lastWingoPeriod || remainingSecs !== lastWingoRemaining || activeRoom !== lastWingoRoom)) {
+                            lastWingoPeriod = currentPeriod;
+                            lastWingoRemaining = remainingSecs;
+                            lastWingoRoom = activeRoom;
+
+                            safeDispatch("WINGO_DOM", "INCOMING", JSON.stringify({
+                                type: "WINGO_DOM_SYNC",
+                                gameType: activeRoom,
+                                periodId: currentPeriod,
+                                remainingSeconds: remainingSecs,
+                                isLocked: remainingSecs <= 5
+                            }), 64);
+                        }
+                    } catch(e) {}
+                }
+                setInterval(checkWingoDom, 500);
             } catch(e) {}
 
         })();

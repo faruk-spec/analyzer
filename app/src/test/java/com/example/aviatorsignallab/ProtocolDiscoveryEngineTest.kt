@@ -108,56 +108,50 @@ class ProtocolDiscoveryEngineTest {
     }
 
     @Test
-    fun testInstantPreCrashAlertTriggering() {
-        var alertTriggered = false
-        var alertMult = 0.0
-        var alertReason = ""
+    fun testCrashPacketCapturesServerSeedAndFinalMultiplier() {
+        var crashCount = 0
+        var crashMult = 0.0
 
         val listener = object : com.example.aviatorsignallab.protocol.StateChangeListener {
             override fun onStateChanged(previousState: GameState, newState: GameState, currentRoundId: String, multiplier: Double) {}
-            override fun onRoundCrashDetected(roundId: String, finalMultiplier: Double, crashTimestamp: Long) {}
-            override fun onRoundStarted(roundId: String, startTimestamp: Long) {}
-            override fun onPreCrashAlert(roundId: String, currentMultiplier: Double, confidence: String, reason: String) {
-                if (!alertTriggered) {
-                    alertTriggered = true
-                    alertMult = currentMultiplier
-                    alertReason = reason
-                }
+            override fun onRoundCrashDetected(roundId: String, finalMultiplier: Double, crashTimestamp: Long) {
+                crashCount++
+                crashMult = finalMultiplier
             }
+            override fun onRoundStarted(roundId: String, startTimestamp: Long) {}
         }
 
         val engine = ProtocolDiscoveryEngine(listener)
 
         val t0 = 10000L
-        // 1. Takeoff
         engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":84,"sta":1,"rbd":"25068823","ttl":5}""", t0)
         engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":84,"sta":2,"mul":"1.00"}""", t0 + 1000L)
+        engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":85,"mul":"2.45"}""", t0 + 2000L)
 
-        // 2. Flight tick at 1.45x
-        engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":85,"mul":"1.45"}""", t0 + 2000L)
+        assertEquals(0, crashCount)
 
-        assertEquals(false, alertTriggered)
+        engine.processRawEvent(
+            "WEBSOCKET",
+            "INCOMING",
+            """{"cmd":84,"sta":3,"mul":"2.45","ss":"6eRsQm7aJs9ZPrbw9LE7TRv2aTbFDb"}""",
+            t0 + 2500L
+        )
 
-        // 3. Exact crash packet arrives -> FAST pre-check fires BEFORE GSON parsing
-        engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":84,"sta":3,"mul":"1.45"}""", t0 + 2500L)
-
-        assertEquals(true, alertTriggered)
-        assertEquals(1.45, alertMult, 0.001)
-        // The first alert should be from the fast pre-check (FLEW_AWAY_SIGNAL)
-        assertEquals("FLEW_AWAY_SIGNAL", alertReason)
+        assertEquals(1, crashCount)
+        assertEquals(2.45, crashMult, 0.001)
+        assertEquals("6eRsQm7aJs9ZPrbw9LE7TRv2aTbFDb", engine.lastCapturedServerSeed)
     }
 
     @Test
-    fun testFastPathDoesNotDoubleFire() {
-        var alertCount = 0
+    fun testDuplicateCrashPacketDoesNotDoubleFireCrashCallback() {
+        var crashCount = 0
 
         val listener = object : com.example.aviatorsignallab.protocol.StateChangeListener {
             override fun onStateChanged(previousState: GameState, newState: GameState, currentRoundId: String, multiplier: Double) {}
-            override fun onRoundCrashDetected(roundId: String, finalMultiplier: Double, crashTimestamp: Long) {}
-            override fun onRoundStarted(roundId: String, startTimestamp: Long) {}
-            override fun onPreCrashAlert(roundId: String, currentMultiplier: Double, confidence: String, reason: String) {
-                alertCount++
+            override fun onRoundCrashDetected(roundId: String, finalMultiplier: Double, crashTimestamp: Long) {
+                crashCount++
             }
+            override fun onRoundStarted(roundId: String, startTimestamp: Long) {}
         }
 
         val engine = ProtocolDiscoveryEngine(listener)
@@ -167,15 +161,10 @@ class ProtocolDiscoveryEngineTest {
         engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":84,"sta":2,"mul":"1.00"}""", t0 + 1000L)
         engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":85,"mul":"2.50"}""", t0 + 3000L)
 
-        // Crash packet — fast pre-check fires once, then detectCrashSignal may fire again
-        // but the engine's isPreCrashAlertFiredForRound guard should prevent the second from
-        // the pattern/stream-freeze path (only crash transition fires a separate FLEW_AWAY_EXACT)
         engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":84,"sta":3,"mul":"2.50"}""", t0 + 3500L)
+        engine.processRawEvent("WEBSOCKET", "INCOMING", """{"cmd":84,"sta":3,"mul":"2.50"}""", t0 + 3600L)
 
-        // Fast pre-check fires FLEW_AWAY_SIGNAL (1), then detectCrashSignal fires FLEW_AWAY_SIGNAL (blocked by guard),
-        // then transitionToCrash fires FLEW_AWAY_EXACT (2) + onRoundCrashDetected
-        // So total should be 2: one from fast pre-check, one from transitionToCrash
-        assertEquals(2, alertCount)
+        assertEquals(1, crashCount)
     }
 
     // --- Regression tests for the animation micro-blink / pre-crash alert reliability fixes ---

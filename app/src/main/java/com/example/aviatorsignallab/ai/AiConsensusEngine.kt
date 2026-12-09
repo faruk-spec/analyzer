@@ -1,7 +1,7 @@
 package com.example.aviatorsignallab.ai
 
 import android.util.Log
-import com.example.aviatorsignallab.wingo.WingoProtocolEngine
+import com.example.aviatorsignallab.engine.colour.ColourDraw
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -11,8 +11,8 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * High-performance, asynchronous AI Consensus Engine supporting both OpenAI (gpt-4o-mini)
- * and Google Gemini (gemini-1.5-flash) with graceful local fallback.
+ * Optional external AI consensus adapter supporting OpenAI (gpt-4o-mini) and Google Gemini (2.5 Flash)
+ * for Colour Prediction secondary confirmation. Local quantitative models remain primary.
  */
 object AiConsensusEngine {
 
@@ -20,11 +20,11 @@ object AiConsensusEngine {
 
     enum class AiProvider(val code: String, val displayName: String, val defaultModel: String) {
         OPENAI("OPENAI", "OpenAI (gpt-4o-mini)", "gpt-4o-mini"),
-        GEMINI("GEMINI", "Google Gemini (Flash)", "gemini-1.5-flash");
+        GEMINI("GEMINI", "Google Gemini (2.5 Flash)", "gemini-2.5-flash");
 
         companion object {
             fun fromCode(code: String): AiProvider =
-                values().firstOrNull { it.code.equals(code, ignoreCase = true) } ?: OPENAI
+                entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: OPENAI
         }
     }
 
@@ -46,9 +46,6 @@ object AiConsensusEngine {
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-    /**
-     * Validates API key with a fast ping call. Returns Pair(success, message).
-     */
     fun testConnection(provider: AiProvider, apiKey: String): Pair<Boolean, String> {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isBlank()) {
@@ -59,7 +56,7 @@ object AiConsensusEngine {
             when (provider) {
                 AiProvider.OPENAI -> {
                     val payload = JSONObject().apply {
-                        put("model", "gpt-4o-mini")
+                        put("model", provider.defaultModel)
                         put("messages", JSONArray().apply {
                             put(JSONObject().apply {
                                 put("role", "user")
@@ -101,7 +98,7 @@ object AiConsensusEngine {
                         })
                     }
 
-                    val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$trimmedKey"
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/${provider.defaultModel}:generateContent?key=$trimmedKey"
                     val request = Request.Builder()
                         .url(url)
                         .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -109,7 +106,7 @@ object AiConsensusEngine {
 
                     httpClient.newCall(request).execute().use { response ->
                         if (response.isSuccessful) {
-                            Pair(true, "Gemini Connected (Flash ready)")
+                            Pair(true, "Gemini Connected (${provider.defaultModel} ready)")
                         } else {
                             Pair(false, "Gemini Error: HTTP ${response.code} (${response.message})")
                         }
@@ -122,26 +119,23 @@ object AiConsensusEngine {
         }
     }
 
-    /**
-     * Executes AI streak and probability consensus based on the recent draw results.
-     */
     fun analyzeRounds(
         provider: AiProvider,
         apiKey: String,
-        history: List<WingoProtocolEngine.WingoDrawResult>,
+        history: List<ColourDraw>,
         targetPeriod: String
     ): AiPredictionResult? {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isBlank() || history.isEmpty()) return null
 
-        val recentRounds = history.take(15)
+        val recentRounds = history.take(20)
         val promptBuilder = StringBuilder()
-        promptBuilder.append("Analyze these recent WinGo draw results (latest first):\n")
+        promptBuilder.append("Analyze these recent WinGo Colour Prediction draws (newest first):\n")
         recentRounds.forEachIndexed { idx, draw ->
-            promptBuilder.append("Round ${idx + 1}: Period ${draw.periodId}, Number: ${draw.number}, Size: ${draw.size}, Color: ${draw.color}\n")
+            promptBuilder.append("${idx + 1}. Period=${draw.periodId} Digit=${draw.number} Colour=${draw.colour} Size=${draw.size}\n")
         }
-        promptBuilder.append("\nTarget Period to predict: $targetPeriod\n")
-        promptBuilder.append("Predict the outcome for Target Period. Output JSON only.")
+        promptBuilder.append("\nTarget Period: $targetPeriod\n")
+        promptBuilder.append("Forecast the primary Colour (RED or GREEN), Size (BIG or SMALL), and top 3 digits (0-9). Output JSON only.")
 
         val prompt = promptBuilder.toString()
 
@@ -158,13 +152,13 @@ object AiConsensusEngine {
 
     private fun callOpenAi(apiKey: String, prompt: String): AiPredictionResult? {
         val payload = JSONObject().apply {
-            put("model", "gpt-4o-mini")
+            put("model", AiProvider.OPENAI.defaultModel)
             put("messages", JSONArray().apply {
                 put(JSONObject().apply {
                     put("role", "system")
                     put(
                         "content",
-                        "You are an expert quantitative lottery probability and streak analyzer. You MUST return JSON only with schema: {\"recommendedSize\":\"BIG\"|\"SMALL\",\"sizeConfidencePct\":50-85,\"recommendedColor\":\"RED\"|\"GREEN\",\"recommendedNumbers\":[integer,integer,integer],\"pattern\":\"short name\",\"reasoning\":\"1 sentence\"}"
+                        "You are a quantitative sequence analyst. Return JSON only: {\"recommendedColor\":\"RED\"|\"GREEN\",\"recommendedSize\":\"BIG\"|\"SMALL\",\"sizeConfidencePct\":50-75,\"recommendedNumbers\":[int,int,int],\"pattern\":\"short name\",\"reasoning\":\"1 concise sentence\"}"
                     )
                 })
                 put(JSONObject().apply {
@@ -195,7 +189,7 @@ object AiConsensusEngine {
     }
 
     private fun callGemini(apiKey: String, prompt: String): AiPredictionResult? {
-        val systemInstruction = "You are an expert quantitative lottery probability and streak analyzer. Output valid JSON only with keys: recommendedSize ('BIG' or 'SMALL'), sizeConfidencePct (integer 50-85), recommendedColor ('RED' or 'GREEN'), recommendedNumbers (array of 2-3 numbers 0-9), pattern (short string), reasoning (1 sentence)."
+        val systemInstruction = "You are a quantitative sequence analyst. Output valid JSON only with keys: recommendedColor ('RED' or 'GREEN'), recommendedSize ('BIG' or 'SMALL'), sizeConfidencePct (int 50-75), recommendedNumbers (array of 3 ints 0-9), pattern (short string), reasoning (1 concise sentence)."
         val fullPrompt = "$systemInstruction\n\n$prompt"
 
         val payload = JSONObject().apply {
@@ -213,7 +207,7 @@ object AiConsensusEngine {
             })
         }
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/${AiProvider.GEMINI.defaultModel}:generateContent?key=$apiKey"
         val request = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -239,11 +233,9 @@ object AiConsensusEngine {
 
             val size = obj.optString("recommendedSize", "BIG").uppercase()
             val validSize = if (size == "SMALL") "SMALL" else "BIG"
-
-            val conf = obj.optInt("sizeConfidencePct", 65).coerceIn(50, 90)
-
-            val color = obj.optString("recommendedColor", "RED").uppercase()
-            val validColor = if (color == "GREEN") "GREEN" else "RED"
+            val conf = obj.optInt("sizeConfidencePct", 55).coerceIn(50, 75)
+            val color = obj.optString("recommendedColor", "GREEN").uppercase()
+            val validColor = if (color == "RED") "RED" else "GREEN"
 
             val numbersList = mutableListOf<Int>()
             val numsArr = obj.optJSONArray("recommendedNumbers")
@@ -256,20 +248,17 @@ object AiConsensusEngine {
                 }
             }
 
-            val pattern = obj.optString("pattern", "AI_DUAL_CONSENSUS")
-            val reasoning = obj.optString("reasoning", "Pattern and streak momentum consensus detected.")
-
             AiPredictionResult(
                 provider = provider,
                 recommendedSize = validSize,
                 sizeConfidencePct = conf,
                 recommendedColor = validColor,
                 recommendedNumbers = numbersList.take(3),
-                pattern = pattern,
-                reasoning = reasoning
+                pattern = obj.optString("pattern", "AI_CONSENSUS"),
+                reasoning = obj.optString("reasoning", "Pattern evaluated.")
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse AI JSON: ${e.message}\nRaw: $rawJson", e)
+            Log.e(TAG, "Failed to parse AI JSON: ${e.message}", e)
             null
         }
     }

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.example.aviatorsignallab.BuildConfig
 import com.example.aviatorsignallab.db.ResearchDatabase
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,7 @@ class ZipExportManager(private val context: Context) {
         // Generate manifest
         val manifest = mapOf(
             "app" to "Aviator Signal Lab",
-            "version" to "1.5.0",
+            "version" to BuildConfig.VERSION_NAME,
             "exportedAt" to System.currentTimeMillis(),
             "totalRounds" to rounds.size,
             "totalEvents" to events.size,

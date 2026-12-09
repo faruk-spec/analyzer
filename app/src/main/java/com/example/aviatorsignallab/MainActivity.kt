@@ -2,34 +2,51 @@ package com.example.aviatorsignallab
 
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.Gravity
 import android.view.View
 import android.view.Window
+import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
-import android.graphics.Color
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import com.example.aviatorsignallab.databinding.ActivityMainBinding
-import android.widget.RadioButton
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.example.aviatorsignallab.ai.AiConsensusEngine
+import com.example.aviatorsignallab.databinding.ActivityMainBinding
+import com.example.aviatorsignallab.engine.EngineMode
+import com.example.aviatorsignallab.engine.colour.ColourChoice
+import com.example.aviatorsignallab.engine.colour.ColourDraw
+import com.example.aviatorsignallab.engine.colour.ColourPrediction
+import com.example.aviatorsignallab.engine.colour.ColourPredictionAudit
+import com.example.aviatorsignallab.engine.colour.ColourRoom
 import com.example.aviatorsignallab.probability.ProbabilityEngine
-import com.example.aviatorsignallab.ui.DiagnosticsDialog
+import com.example.aviatorsignallab.protocol.ServerReverseEngine
 import com.example.aviatorsignallab.ui.ResearchViewModel
 import com.example.aviatorsignallab.ui.TrafficInspectorDialog
-import com.example.aviatorsignallab.wingo.WingoProtocolEngine
-import com.example.aviatorsignallab.wingo.WingoTrendAnalyzer
-import kotlin.math.roundToInt
 import com.example.aviatorsignallab.update.ApkInstaller
 import com.example.aviatorsignallab.update.ReleaseMetadata
 import com.example.aviatorsignallab.update.UpdateCheckResult
@@ -41,9 +58,17 @@ import com.example.aviatorsignallab.webview.ScriptInjector
 import com.example.aviatorsignallab.webview.WebChromeStatusListener
 import com.example.aviatorsignallab.webview.WebViewStatusListener
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.switchmaterial.SwitchMaterial
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatusListener {
 
@@ -51,21 +76,12 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     private val viewModel: ResearchViewModel by viewModels()
     private lateinit var bottomSheetBehavior: BottomSheetBehavior<View>
     private lateinit var updateManager: UpdateManager
-    private var isBubbleModeActive: Boolean = false
-    private var selectedBaseUnit: Int = 100
+    private lateinit var activeWebView: WebView
 
-    // Tracks whether the pre-crash alert banner is currently showing, so the live multiplier
-    // observer knows whether it needs to keep refreshing the banner's headline text/color.
     private var isPreCrashAlertActive: Boolean = false
     private var isPreCrashAlertTarget10x: Boolean = false
     private var userDismissedAlertBanner: Boolean = false
 
-    /**
-     * Actual host display frame interval in milliseconds (1000 / refresh rate Hz), used to seed the
-     * JS-side animation-stutter detector's learned baseline instead of assuming a fixed 60Hz. On
-     * 90Hz/120Hz devices this avoids an initial-bias window where every normal frame would be
-     * misclassified as a stutter until the detector self-learns the true baseline.
-     */
     @Suppress("DEPRECATION")
     private val deviceFrameIntervalMs: Double by lazy {
         val refreshRateHz = windowManager.defaultDisplay?.refreshRate ?: 60f
@@ -77,28 +93,27 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Handle safe system window insets so top controls are never hidden under camera notch or status bar
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val statusBarHeight = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val statusBarHeight = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             binding.topAppBar.setPadding(
                 binding.topAppBar.paddingLeft,
-                statusBarHeight + 4,
+                statusBarHeight + dp(6),
                 binding.topAppBar.paddingRight,
-                4
+                dp(8)
             )
             insets
         }
 
         updateManager = UpdateManager(this)
+        activeWebView = binding.webView
 
         setupBottomSheet()
-        setupWebView()
+        configureWebView(activeWebView)
         observeViewModel()
         setupListeners()
         setupBackNavigation()
 
-        // Load target URL
-        binding.webView.loadUrl(BuildConfig.TARGET_URL)
+        activeWebView.loadUrl(BuildConfig.TARGET_URL)
     }
 
     private fun setupBottomSheet() {
@@ -131,12 +146,16 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 R.id.nav_traffic -> {
                     bottomSheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
                     TrafficInspectorDialog(this, viewModel).show()
+                    binding.bottomNav.post {
+                        binding.bottomNav.menu.findItem(R.id.nav_game)?.isChecked = true
+                    }
                     true
                 }
-                R.id.nav_export -> {
-                    bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
-                    binding.bottomSheetResearch.root.post {
-                        binding.bottomSheetResearch.btnExportAllZip.requestFocus()
+                R.id.nav_tools -> {
+                    bottomSheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
+                    showToolsDialog()
+                    binding.bottomNav.post {
+                        binding.bottomNav.menu.findItem(R.id.nav_game)?.isChecked = true
                     }
                     true
                 }
@@ -146,12 +165,9 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setupWebView() {
-        val webView = binding.webView
+    private fun configureWebView(webView: WebView) {
         val settings = webView.settings
-
-        // Enable third-party cookies for cross-origin game iframes (Spribe / Aviator servers)
-        val cookieManager = android.webkit.CookieManager.getInstance()
+        val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
@@ -168,7 +184,6 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = true
 
-        // Mask WebView User-Agent: strip '; wv' and 'Version/4.0' to prevent anti-bot server connection blocks
         val defaultUa = settings.userAgentString
         settings.userAgentString = defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
 
@@ -176,8 +191,8 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         webView.webViewClient = InstrumentedWebViewClient(this, deviceFrameIntervalMs)
         webView.webChromeClient = InstrumentedWebChromeClient(this)
 
-        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(
                 webView,
                 ScriptInjector.buildInjectionScript(deviceFrameIntervalMs),
                 setOf("*")
@@ -186,728 +201,746 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     }
 
     private fun observeViewModel() {
-        viewModel.connectionStatus.observe(this) { status ->
-            binding.tvConnectionStatus.text = status
-            binding.tvBubbleStatus.text = status
+        val sheet = binding.bottomSheetResearch
+        val aviator = viewModel.aviatorEngine
+        val colour = viewModel.colourEngine
 
-            // Auto-clear and dismiss pre-crash alert immediately when round is not actively observing
-            if (status != "OBSERVING") {
+        // 1. Engine Mode Separation Switcher
+        viewModel.activeMode.observe(this) { mode ->
+            val isColour = mode == EngineMode.COLOUR
+            val unselColor = ContextCompat.getColor(this, R.color.text_secondary)
+
+            if (isColour) {
+                binding.btnModeColour.setBackgroundResource(R.drawable.bg_segmented_active)
+                binding.btnModeColour.setTextColor(Color.WHITE)
+                binding.btnModeAviator.setBackgroundResource(0)
+                binding.btnModeAviator.setTextColor(unselColor)
+
+                binding.colourHudBar.visibility = View.VISIBLE
+                binding.aviatorHudBar.visibility = View.GONE
                 binding.bannerPreCrashAlert.visibility = View.GONE
-                binding.webView.evaluateJavascript(
-                    "if (typeof window.__purgeRoundData === 'function') window.__purgeRoundData(); else if (typeof window.__syncFlight === 'function') window.__syncFlight(0.0, false);",
-                    null
-                )
-            }
 
-            if (status == "STANDBY" && (viewModel.currentMultiplier.value ?: 1.0) <= 1.0) {
-                binding.tvMetricMultiplier.text = "--"
-                binding.tvBubbleMultiplier.text = "--"
-                binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
+                sheet.layoutSheetColour.visibility = View.VISIBLE
+                sheet.layoutSheetAviator.visibility = View.GONE
+                sheet.tvSheetEngineTitle.text = "Colour Prediction Studio"
+                sheet.tvSheetEngineSubtitle.text = "6-Model Ensemble & Walk-Forward Audit"
+            } else {
+                binding.btnModeAviator.setBackgroundResource(R.drawable.bg_segmented_active)
+                binding.btnModeAviator.setTextColor(Color.WHITE)
+                binding.btnModeColour.setBackgroundResource(0)
+                binding.btnModeColour.setTextColor(unselColor)
+
+                binding.colourHudBar.visibility = View.GONE
+                binding.aviatorHudBar.visibility = View.VISIBLE
+
+                sheet.layoutSheetColour.visibility = View.GONE
+                sheet.layoutSheetAviator.visibility = View.VISIBLE
+                sheet.tvSheetEngineTitle.text = "Aviator Signal Lab"
+                sheet.tvSheetEngineSubtitle.text = "Pre-Crash Cadence & Render Telemetry"
             }
-            when (status) {
-                "OBSERVING" -> {
-                    binding.tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-                    binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-                }
-                "CRASH DETECTED" -> {
-                    binding.tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                    binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                    binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                }
-                "ROUND START" -> {
-                    binding.tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan))
-                    binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan))
-                }
-                "PAUSED" -> {
-                    binding.tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-                    binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-                }
-                else -> {
-                    binding.tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-                    binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            refreshStatusBadge()
+        }
+
+        // 2. Connection / Engine Status
+        viewModel.webConnectionStatus.observe(this) { refreshStatusBadge() }
+        aviator.connectionStatus.observe(this) { status ->
+            if (viewModel.activeMode.value == EngineMode.AVIATOR) {
+                refreshStatusBadge()
+                if (status != "OBSERVING") {
+                    binding.bannerPreCrashAlert.visibility = View.GONE
+                    activeWebView.evaluateJavascript(
+                        "if (typeof window.__purgeRoundData === 'function') window.__purgeRoundData();",
+                        null
+                    )
                 }
             }
         }
-
-        viewModel.totalRounds.observe(this) { count ->
-            binding.tvMetricRounds.text = count.toString()
+        colour.engineStatus.observe(this) {
+            if (viewModel.activeMode.value == EngineMode.COLOUR) refreshStatusBadge()
         }
 
-        viewModel.totalEvents.observe(this) { count ->
-            binding.tvMetricEvents.text = count.toString()
+        // 3. Colour Prediction Engine Observers
+        colour.activeRoom.observe(this) { activeRoom ->
+            updateRoomChips(activeRoom)
         }
 
-        viewModel.currentRoundId.observe(this) { roundId ->
-            binding.tvMetricCurRound.text = roundId
-            // Auto-clear pre-crash alert immediately upon any round change
+        colour.issueInfo.observe(this) { issue ->
+            val mins = issue.remainingSeconds / 60
+            val secs = issue.remainingSeconds % 60
+            val timerText = String.format(Locale.US, "%02d:%02d", mins, secs)
+            val shortPeriod = if (issue.currentPeriod.length > 5) {
+                "#${issue.currentPeriod.takeLast(5)}"
+            } else {
+                "#${issue.currentPeriod}"
+            }
+
+            binding.tvHudColourPeriod.text = shortPeriod
+            binding.tvHudColourTimer.text = timerText
+            sheet.tvSheetColourPeriod.text = "Period ${issue.currentPeriod} (${issue.room.shortLabel})"
+            sheet.tvSheetColourTimer.text = timerText
+
+            val timerColor = if (issue.isLocked) {
+                ContextCompat.getColor(this, R.color.accent_rose)
+            } else {
+                ContextCompat.getColor(this, R.color.text_primary)
+            }
+            binding.tvHudColourTimer.setTextColor(timerColor)
+            sheet.tvSheetColourTimer.setTextColor(timerColor)
+
+            if (issue.isLocked) {
+                sheet.tvSheetColourLock.text = "LOCKED"
+                sheet.tvSheetColourLock.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
+            } else {
+                sheet.tvSheetColourLock.text = "OPEN"
+                sheet.tvSheetColourLock.setTextColor(ContextCompat.getColor(this, R.color.wingo_green))
+            }
+        }
+
+        colour.prediction.observe(this) { pred ->
+            renderColourPrediction(pred)
+        }
+
+        colour.history.observe(this) { draws ->
+            val audits = colour.auditHistory.value ?: emptyList()
+            renderColourHistory(draws, audits)
+        }
+
+        colour.auditStats.observe(this) { stats ->
+            if (stats.totalAudited > 0) {
+                sheet.tvAuditCountBadge.text = "${stats.totalAudited} Audited"
+                sheet.tvAuditColourAcc.text = "${"%.0f".format(stats.colourWinPct)}% (${stats.colourWins})"
+                sheet.tvAuditSizeAcc.text = "${"%.0f".format(stats.sizeWinPct)}% (${stats.sizeWins})"
+                sheet.tvAuditDigitAcc.text = "${"%.0f".format(stats.digitWinPct)}%"
+
+                val sign = if (stats.netUnitsProfit >= 0) "+" else ""
+                sheet.tvAuditNetSummary.text =
+                    "Actionable: ${stats.primaryWins}/${stats.activeSignalsCount} (${"%.0f".format(stats.primaryWinPct)}%) • Hold: ${stats.holdCount} • Net: $sign${"%.2f".format(stats.netUnitsProfit)}u"
+                val netColor = if (stats.netUnitsProfit >= 0) R.color.accent_emerald else R.color.accent_rose
+                sheet.tvAuditNetSummary.setTextColor(ContextCompat.getColor(this, netColor))
+            } else {
+                sheet.tvAuditCountBadge.text = "0 Audited"
+                sheet.tvAuditColourAcc.text = "--%"
+                sheet.tvAuditSizeAcc.text = "--%"
+                sheet.tvAuditDigitAcc.text = "--%"
+                sheet.tvAuditNetSummary.text = "Actionable: 0 • Net: 0.00u (Awaiting round settlement)"
+                sheet.tvAuditNetSummary.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+        }
+
+        colour.auditHistory.observe(this) { audits ->
+            val draws = colour.history.value ?: emptyList()
+            renderColourHistory(draws, audits)
+        }
+
+        colour.aiStatus.observe(this) { status ->
+            sheet.tvAiStatusInline.text = status
+        }
+
+        // 4. Aviator Engine Observers
+        aviator.currentRoundId.observe(this) { roundId ->
+            binding.tvHudRoundId.text = if (roundId == "--") "RND --" else "#${roundId.takeLast(6)}"
             binding.bannerPreCrashAlert.visibility = View.GONE
-            binding.webView.evaluateJavascript(
-                "if (typeof window.__purgeRoundData === 'function') window.__purgeRoundData(); else if (typeof window.__syncFlight === 'function') window.__syncFlight(0.0, false);",
+            activeWebView.evaluateJavascript(
+                "if (typeof window.__purgeRoundData === 'function') window.__purgeRoundData();",
                 null
             )
-            if (roundId == "--" && viewModel.connectionStatus.value == "STANDBY" && (viewModel.currentMultiplier.value ?: 1.0) <= 1.0) {
-                binding.tvMetricMultiplier.text = "--"
-                binding.tvBubbleMultiplier.text = "--"
-            }
         }
 
-        viewModel.currentMultiplier.observe(this) { mult ->
+        aviator.currentMultiplier.observe(this) { mult ->
+            val status = aviator.connectionStatus.value ?: "STANDBY"
             if (mult > 1.0) {
                 val formatted = "%.2fx".format(mult)
-                binding.tvMetricMultiplier.text = formatted
-                binding.tvBubbleMultiplier.text = formatted
+                binding.tvHudMultiplier.text = formatted
+                if (isPreCrashAlertActive) renderAlertBannerText(mult)
 
-                // Keep the alert banner's headline multiplier live instead of freezing at the
-                // value it had when the alert first fired - otherwise it shows a stale number
-                // while the metrics strip/bubble keep climbing, which looks like a contradiction.
-                if (isPreCrashAlertActive) {
-                    renderAlertBannerText(mult)
-                }
-
-                val isLiveFlight = viewModel.connectionStatus.value == "OBSERVING" || viewModel.connectionStatus.value == "ROUND START"
+                val isLiveFlight = status == "OBSERVING" || status == "ROUND START"
                 if (mult >= 1.10 && isLiveFlight) {
-                    binding.webView.evaluateJavascript("if (typeof window.__syncFlight === 'function') window.__syncFlight($mult, true);", null)
+                    activeWebView.evaluateJavascript("if (typeof window.__syncFlight === 'function') window.__syncFlight($mult, true);", null)
                 } else if (!isLiveFlight) {
-                    binding.webView.evaluateJavascript("if (typeof window.__syncFlight === 'function') window.__syncFlight(0.0, false);", null)
+                    activeWebView.evaluateJavascript("if (typeof window.__syncFlight === 'function') window.__syncFlight(0.0, false);", null)
                 }
 
-                // Color adaptive shift
-                when {
-                    viewModel.connectionStatus.value == "CRASH DETECTED" -> {
-                        binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                    }
-                    mult >= 10.0 -> {
-                        binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_purple))
-                    }
-                    mult >= 2.0 -> {
-                        binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-                    }
-                    else -> {
-                        binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan))
-                    }
+                val colorRes = when {
+                    status == "CRASH DETECTED" -> R.color.accent_rose
+                    mult >= 10.0 -> R.color.accent_purple
+                    mult >= 2.0 -> R.color.accent_emerald
+                    else -> R.color.accent_cyan
                 }
-            } else if (viewModel.connectionStatus.value == "STANDBY" && mult <= 1.0) {
-                binding.tvMetricMultiplier.text = "--"
-                binding.tvBubbleMultiplier.text = "--"
-                binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-                binding.webView.evaluateJavascript("if (typeof window.__syncFlight === 'function') window.__syncFlight(0.0, false);", null)
-            }
-        }
-
-        viewModel.elapsedSeconds.observe(this) { sec ->
-            binding.tvMetricElapsed.text = "%.1fs".format(sec)
-        }
-
-        viewModel.liveEventRate.observe(this) { rate ->
-            binding.tvMetricEventRate.text = rate
-        }
-
-        viewModel.researchSummary.observe(this) { summary ->
-            val sheet = binding.bottomSheetResearch
-            sheet.tvSheetRoundsAnalyzed.text = "${summary.crashRoundsAnalyzed} crash rounds"
-            sheet.tvSignalConclusion.text = summary.conclusion
-
-            if (summary.conclusion.contains("NO RELIABLE", ignoreCase = true)) {
-                sheet.tvSignalConclusion.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                binding.tvHudMultiplier.setTextColor(ContextCompat.getColor(this, colorRes))
             } else {
-                sheet.tvSignalConclusion.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-            }
-
-            sheet.tvOutOfSamplePrec.text = "%.2f".format(summary.bestPrecision)
-            sheet.tvFalsePositiveRate.text = "%.1f%%".format(summary.bestFalsePositiveRate * 100.0)
-            sheet.tvConfidenceLevel.text = summary.confidence
-
-            if (summary.activeCandidateDescriptor != null) {
-                sheet.tvSignalDetails.text = "Discovered pattern: ${summary.activeCandidateDescriptor}"
-            } else {
-                sheet.tvSignalDetails.text = "Scientific verification: Testing pre-crash network activity vs random live control periods."
+                binding.tvHudMultiplier.text = "--"
+                binding.tvHudMultiplier.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
             }
         }
 
-        // Real-Time Instant Pre-Crash Signal Alert (Zero-Lag BEFORE Crash)
-        viewModel.preCrashAlert.observe(this) { alert ->
-            val curRound = viewModel.currentRoundId.value ?: "--"
-            val curStatus = viewModel.connectionStatus.value ?: ""
-            val curMult = viewModel.currentMultiplier.value ?: 1.0
-            val is10x = viewModel.isTarget10xOnly.value == true
-            val minAlertMult = if (is10x) 10.0 else 2.0
-
-            // STRICT GATING:
-            // 1. Must have an active non-null alert
-            // 2. Alert's roundId MUST match current active round (never past/previous round!)
-            // 3. Status MUST actively be OBSERVING (live flight)
-            // 4. Live flight multiplier MUST already be >= minAlertMult (never during round start/countdown)
-            // 5. Alert multiplier MUST be >= minAlertMult and reasonably aligned with curMult
-            if (alert != null && alert.active &&
-                curRound != "--" && alert.roundId == curRound &&
-                curStatus == "OBSERVING" &&
-                curMult >= minAlertMult &&
-                alert.multiplier >= minAlertMult &&
-                alert.multiplier <= (curMult * 1.35)
-            ) {
-                isPreCrashAlertActive = true
-                isPreCrashAlertTarget10x = is10x
-                userDismissedAlertBanner = false
-                binding.bannerPreCrashAlert.visibility = View.VISIBLE
-                binding.bannerPreCrashAlert.setBackgroundResource(R.drawable.bg_pre_crash_alert)
-                binding.ivAlertIcon.setColorFilter(ContextCompat.getColor(this, R.color.accent_rose))
-
-                renderAlertBannerText(maxOf(alert.multiplier, viewModel.currentMultiplier.value ?: 1.0))
-                binding.tvBubbleStatus.text = if (isPreCrashAlertTarget10x) "🎯CASH OUT" else "⚡CASH OUT"
-                binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                binding.tvBubbleMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-
-                // Urgent double haptic vibration ONLY when multiplier >= minAlertMult (>=2.0x / >=10x) in active flight
-                triggerImmediateVibration()
-            } else {
-                isPreCrashAlertActive = false
-                binding.bannerPreCrashAlert.visibility = View.GONE
-                binding.tvMetricMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_blue))
-                binding.tvBubbleMultiplier.setTextColor(ContextCompat.getColor(this, R.color.accent_blue))
-                binding.tvBubbleStatus.text = if (curStatus == "OBSERVING") "LIVE" else curStatus
-                binding.tvBubbleStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-            }
-        }
-
-        // Real-Time Mathematical Survival Probability Observer
-        viewModel.survivalEstimate.observe(this) { est ->
-            if (est != null && viewModel.connectionStatus.value != "STANDBY" && viewModel.currentRoundId.value != "--") {
-                val probText = "${est.milestoneSurvivalPct.toInt()}% → ${"%.2f".format(est.nextMilestone)}x"
-                binding.tvMetricProb.text = probText
-                binding.tvBubbleProb.text = "${est.milestoneSurvivalPct.toInt()}%"
-
-                val targetText = "${"%.2f".format(est.targetMultiplier)}x (${est.targetHitPct.toInt()}%)"
-                binding.tvMetricTarget.text = targetText
-
+        aviator.survivalEstimate.observe(this) { est ->
+            val curRound = aviator.currentRoundId.value ?: "--"
+            val status = aviator.connectionStatus.value ?: "STANDBY"
+            if (curRound != "--" && status != "STANDBY") {
+                binding.tvHudSurvival.text = "${est.targetHitPct.toInt()}% -> ${"%.1f".format(est.targetMultiplier)}x"
+                sheet.tvAviatorMilestoneProb.text = "${est.milestoneSurvivalPct.toInt()}% -> ${"%.1f".format(est.nextMilestone)}x"
+                sheet.tvAviatorTargetProb.text = "${est.targetHitPct.toInt()}%"
                 val colorRes = when (est.riskLevel) {
                     ProbabilityEngine.RiskLevel.SAFE -> R.color.accent_emerald
                     ProbabilityEngine.RiskLevel.MODERATE -> R.color.accent_amber
                     ProbabilityEngine.RiskLevel.HIGH -> R.color.accent_rose
                     ProbabilityEngine.RiskLevel.EXTREME -> R.color.accent_purple
                 }
-                binding.tvMetricProb.setTextColor(ContextCompat.getColor(this, colorRes))
-                binding.tvBubbleProb.setTextColor(ContextCompat.getColor(this, colorRes))
+                binding.tvHudSurvival.setTextColor(ContextCompat.getColor(this, colorRes))
             } else {
-                binding.tvMetricProb.text = "--%"
-                binding.tvBubbleProb.text = "--%"
-                val curTarget = viewModel.userTargetMultiplier.value ?: 2.00
-                binding.tvMetricTarget.text = "${"%.2f".format(curTarget)}x (--%)"
-                binding.tvMetricProb.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-                binding.tvBubbleProb.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
+                binding.tvHudSurvival.text = "--% -> ${"%.1f".format(est.targetMultiplier)}x"
+                sheet.tvAviatorMilestoneProb.text = "--%"
+                sheet.tvAviatorTargetProb.text = "--%"
+                binding.tvHudSurvival.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
+            }
+            sheet.btnAviatorTargetPicker.text = "Target: ${"%.2f".format(est.targetMultiplier)}x"
+        }
+
+        aviator.zoneProbabilities.observe(this) { zones ->
+            sheet.tvAviatorZoneSummary.text =
+                "Safe ${zones.safePct}% | Boost ${zones.boostPct}% | Rocket ${zones.rocketPct}% | Moon ${zones.moonshotPct}%"
+        }
+
+        aviator.liveEventRate.observe(this) { rate ->
+            sheet.tvAviatorEventRate.text = rate
+        }
+
+        aviator.researchSummary.observe(this) { summary ->
+            sheet.tvSheetRoundsAnalyzed.text = "${summary.crashRoundsAnalyzed} crashes"
+            sheet.tvSignalConclusion.text = summary.conclusion
+            sheet.tvOutOfSamplePrec.text = "%.2f".format(summary.bestPrecision)
+            sheet.tvFalsePositiveRate.text = "%.1f%%".format(summary.bestFalsePositiveRate * 100.0)
+            sheet.tvConfidenceLevel.text = summary.confidence
+            sheet.tvSignalDetails.text = if (summary.activeCandidateDescriptor != null && summary.activeCandidateDescriptor != "NONE_VALIDATED") {
+                "Validated signature: ${summary.activeCandidateDescriptor}"
+            } else {
+                "Comparing T-0.1s..T-5.0s pre-crash windows against mid-flight controls."
             }
         }
 
-        // Target Mode Selector Observer (>10x vs Standard)
-        viewModel.isTarget10xOnly.observe(this) { is10x ->
-            val sel = R.drawable.bg_toggle_selected
+        aviator.isTarget10xOnly.observe(this) { is10x ->
             val unselColor = ContextCompat.getColor(this, R.color.text_secondary)
             if (is10x) {
-                binding.btnTarget10x.setBackgroundResource(sel)
+                binding.btnTarget10x.setBackgroundResource(R.drawable.bg_segmented_active)
                 binding.btnTarget10x.setTextColor(Color.WHITE)
                 binding.btnTargetStandard.setBackgroundResource(0)
                 binding.btnTargetStandard.setTextColor(unselColor)
             } else {
-                binding.btnTargetStandard.setBackgroundResource(sel)
+                binding.btnTargetStandard.setBackgroundResource(R.drawable.bg_segmented_active)
                 binding.btnTargetStandard.setTextColor(Color.WHITE)
                 binding.btnTarget10x.setBackgroundResource(0)
                 binding.btnTarget10x.setTextColor(unselColor)
             }
-            binding.metricsStrip.visibility = View.VISIBLE
-            binding.wingoTopHudStrip.visibility = View.GONE
-            binding.layoutTopPrediction.visibility = View.GONE
         }
 
-        // Active WinGo Room Observer
-        viewModel.activeWingoRoom.observe(this) { activeRoom ->
-            fun updateChip(chip: TextView, room: WingoProtocolEngine.WingoRoom) {
-                if (room == activeRoom) {
-                    chip.setBackgroundResource(R.drawable.bg_toggle_selected)
-                    chip.setTextColor(Color.WHITE)
-                } else {
-                    chip.setBackgroundResource(R.drawable.bg_toggle_unselected)
-                    chip.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-                }
+        aviator.preCrashAlert.observe(this) { alert ->
+            if (viewModel.activeMode.value != EngineMode.AVIATOR) {
+                isPreCrashAlertActive = false
+                binding.bannerPreCrashAlert.visibility = View.GONE
+                return@observe
             }
-            updateChip(binding.chipWingo30s, WingoProtocolEngine.WingoRoom.WINGO_30S)
-            updateChip(binding.chipWingo1m, WingoProtocolEngine.WingoRoom.WINGO_1M)
-            updateChip(binding.chipWingo3m, WingoProtocolEngine.WingoRoom.WINGO_3M)
-            updateChip(binding.chipWingo5m, WingoProtocolEngine.WingoRoom.WINGO_5M)
 
-            updateChip(binding.bottomSheetResearch.sheetChipWingo30s, WingoProtocolEngine.WingoRoom.WINGO_30S)
-            updateChip(binding.bottomSheetResearch.sheetChipWingo1m, WingoProtocolEngine.WingoRoom.WINGO_1M)
-            updateChip(binding.bottomSheetResearch.sheetChipWingo3m, WingoProtocolEngine.WingoRoom.WINGO_3M)
-            updateChip(binding.bottomSheetResearch.sheetChipWingo5m, WingoProtocolEngine.WingoRoom.WINGO_5M)
+            val curRound = aviator.currentRoundId.value ?: "--"
+            val curStatus = aviator.connectionStatus.value ?: ""
+            val curMult = aviator.currentMultiplier.value ?: 1.0
+            val is10x = aviator.isTarget10xOnly.value == true
+            val minMult = if (is10x) 10.0 else 2.0
 
-            binding.bottomSheetResearch.tvSheetWingoRoomName.text = "WinGo ${activeRoom.displayName}"
-        }
-
-        // WinGo Period & Live Countdown Observer
-        viewModel.wingoIssue.observe(this) { issue ->
-            binding.tvWingoPeriod.text = issue.currentPeriod
-            binding.bottomSheetResearch.tvSheetWingoPeriod.text = "Period: ${issue.currentPeriod}"
-
-            val mins = issue.remainingSeconds / 60
-            val secs = issue.remainingSeconds % 60
-            val timeFormatted = String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
-
-            binding.tvWingoCountdown.text = timeFormatted
-            binding.bottomSheetResearch.tvSheetWingoCountdown.text = timeFormatted
-
-            if (issue.isLocked) {
-                binding.tvWingoLockBadge.text = "LOCKED"
-                binding.tvWingoLockBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                binding.tvWingoCountdown.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-
-                binding.bottomSheetResearch.tvSheetWingoLock.text = "LOCKED"
-                binding.bottomSheetResearch.tvSheetWingoLock.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
-                binding.bottomSheetResearch.tvSheetWingoCountdown.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
+            if (alert != null && alert.active &&
+                curRound != "--" && alert.roundId == curRound &&
+                curStatus == "OBSERVING" &&
+                curMult >= minMult &&
+                alert.multiplier >= minMult &&
+                alert.multiplier <= curMult * 1.35
+            ) {
+                isPreCrashAlertActive = true
+                isPreCrashAlertTarget10x = is10x
+                userDismissedAlertBanner = false
+                binding.bannerPreCrashAlert.visibility = View.VISIBLE
+                renderAlertBannerText(maxOf(alert.multiplier, curMult))
+                triggerImmediateVibration()
             } else {
-                binding.tvWingoLockBadge.text = "OPEN"
-                binding.tvWingoLockBadge.setTextColor(ContextCompat.getColor(this, R.color.wingo_green))
-                binding.tvWingoCountdown.setTextColor(Color.WHITE)
-
-                binding.bottomSheetResearch.tvSheetWingoLock.text = "OPEN"
-                binding.bottomSheetResearch.tvSheetWingoLock.setTextColor(ContextCompat.getColor(this, R.color.wingo_green))
-                binding.bottomSheetResearch.tvSheetWingoCountdown.setTextColor(Color.WHITE)
+                isPreCrashAlertActive = false
+                binding.bannerPreCrashAlert.visibility = View.GONE
             }
-        }
-
-        // Latest WinGo Drawn Ball & Size Observer
-        viewModel.latestWingoDraw.observe(this) { draw ->
-            if (draw != null) {
-                binding.tvWingoLastBall.text = draw.number.toString()
-                binding.tvWingoLastSize.text = draw.size
-
-                val ballColor = when (draw.color.uppercase()) {
-                    "RED", "RED_VIOLET" -> ContextCompat.getColor(this, R.color.wingo_red)
-                    "GREEN", "GREEN_VIOLET" -> ContextCompat.getColor(this, R.color.wingo_green)
-                    else -> ContextCompat.getColor(this, R.color.wingo_violet)
-                }
-                val ballDrawable = ContextCompat.getDrawable(this, R.drawable.bg_wingo_ball)?.mutate()
-                ballDrawable?.setTint(ballColor)
-                binding.tvWingoLastBall.background = ballDrawable
-
-                val sizeColor = if (draw.size == "BIG") {
-                    ContextCompat.getColor(this, R.color.wingo_big)
-                } else {
-                    ContextCompat.getColor(this, R.color.wingo_small)
-                }
-                binding.tvWingoLastSize.setTextColor(sizeColor)
-
-                // Bottom sheet
-                binding.bottomSheetResearch.tvSheetWingoBall.text = draw.number.toString()
-                val sheetBallDrawable = ContextCompat.getDrawable(this, R.drawable.bg_wingo_ball)?.mutate()
-                sheetBallDrawable?.setTint(ballColor)
-                binding.bottomSheetResearch.tvSheetWingoBall.background = sheetBallDrawable
-
-                binding.bottomSheetResearch.tvSheetWingoSize.text = draw.size
-                binding.bottomSheetResearch.tvSheetWingoSize.setTextColor(sizeColor)
-                binding.bottomSheetResearch.tvSheetWingoColor.text = draw.color.replace("_", "/")
-                binding.bottomSheetResearch.tvSheetWingoColor.setTextColor(ballColor)
-            }
-        }
-
-        // WinGo Trend & Dragon Streak Observer
-        viewModel.wingoTrendSummary.observe(this) { trend ->
-            if (trend.currentStreakLength >= 3) {
-                binding.tvWingoStreakBadge.visibility = View.VISIBLE
-                binding.tvWingoStreakBadge.text = "🐉 ${trend.currentStreakLength}x ${trend.currentStreakType}"
-            } else {
-                binding.tvWingoStreakBadge.visibility = View.GONE
-            }
-        }
-
-        // WinGo AI Next Bet Prediction Observer
-        viewModel.wingoPrediction.observe(this) { pred ->
-            val sizeColor = if (pred.recommendedSize == "BIG") {
-                ContextCompat.getColor(this, R.color.wingo_big)
-            } else {
-                ContextCompat.getColor(this, R.color.wingo_small)
-            }
-            val colorRes = if (pred.recommendedColor.contains("GREEN")) {
-                ContextCompat.getColor(this, R.color.wingo_green)
-            } else {
-                ContextCompat.getColor(this, R.color.wingo_red)
-            }
-
-            // Top HUD Bar Prediction Badge
-            if (!pred.isActionableBet || pred.primaryBetType == "SKIP") {
-                binding.tvWingoTopPrediction.text = "⏸️ PASS ROUND [0u]"
-                binding.tvWingoTopPrediction.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-            } else {
-                val prefix = if (pred.safetyTier.contains("STRONG")) "⚡ BET" else "🎯 BET"
-                binding.tvWingoTopPrediction.text = "$prefix ${pred.recommendedSize} (${pred.confidencePct}%)"
-                binding.tvWingoTopPrediction.setTextColor(sizeColor)
-            }
-
-            // Bottom Sheet AI Prediction Card
-            val sheet = binding.bottomSheetResearch
-            sheet.tvSheetPredTargetPeriod.text = "FOR ROUND: #${pred.targetPeriod}"
-            sheet.tvSheetPredLastResult.text = pred.lastResultSummary
-
-            if (!pred.isActionableBet || pred.primaryBetType == "SKIP") {
-                sheet.tvSheetPredSize.text = "⏸️ PASS THIS ROUND"
-                sheet.tvSheetPredSize.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-                sheet.tvSheetPredColor.text = "COLOR: --"
-                sheet.tvSheetPredColor.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-                sheet.tvSheetPredPayout.text = "0x (WAIT FOR SETUP)"
-                sheet.tvSheetPredPayout.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-                sheet.tvSheetPredEV.text = "EDGE: NEUTRAL"
-                sheet.tvSheetPredEV.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-                sheet.tvSheetPredSafety.text = "PASS"
-                sheet.tvSheetPredSafety.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-            } else {
-                sheet.tvSheetPredSize.text = "🎯 BET: ${pred.recommendedSize}"
-                sheet.tvSheetPredSize.setTextColor(sizeColor)
-
-                sheet.tvSheetPredColor.text = "COLOR: ${pred.recommendedColor}"
-                sheet.tvSheetPredColor.setTextColor(colorRes)
-
-                sheet.tvSheetPredPayout.text = pred.payoutLabel
-                sheet.tvSheetPredPayout.setTextColor(ContextCompat.getColor(this, R.color.wingo_big))
-
-                sheet.tvSheetPredEV.text = "EV: %+.2f / Unit".format(pred.expectedValue)
-                sheet.tvSheetPredEV.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-
-                sheet.tvSheetPredSafety.text = "${pred.safetyTier} • ${pred.kellyUnitSize}"
-                val safetyColor = when {
-                    pred.safetyTier.contains("STRONG") -> ContextCompat.getColor(this, R.color.accent_emerald)
-                    pred.safetyTier.contains("CLEAR") -> ContextCompat.getColor(this, R.color.accent_cyan)
-                    else -> ContextCompat.getColor(this, R.color.accent_amber)
-                }
-                sheet.tvSheetPredSafety.setTextColor(safetyColor)
-            }
-
-            sheet.tvSheetPredConfidence.text = "${pred.confidencePct}%"
-            sheet.progressSheetPredConfidence.progress = pred.confidencePct
-
-            updateStakingNote(pred, selectedBaseUnit)
-
-            sheet.tvSheetPredReason.text = "${pred.reasoning} • Sizing: ${pred.kellyUnitSize}"
-            sheet.tvSheetPredPattern.text = "Signal: ${pred.patternName.replace("_", " ")} • ${pred.modelConsensus}"
-            if (pred.recommendedNumbers.isNotEmpty()) {
-                sheet.tvSheetPredNumbers.visibility = View.VISIBLE
-                sheet.tvSheetPredNumbers.text = "Cover Digits: ${pred.recommendedNumbers.joinToString(", ")} (9.0x Payout)"
-            } else {
-                sheet.tvSheetPredNumbers.visibility = View.GONE
-            }
-        }
-
-
-        // Gemini AI Hybrid Status Observer & Config Listener
-        viewModel.geminiStatus.observe(this) { status ->
-            val geminiSheet = binding.bottomSheetResearch
-            geminiSheet.tvGeminiStatus.text = status
-            if (status.contains("Connected")) {
-                geminiSheet.tvGeminiStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-            } else {
-                geminiSheet.tvGeminiStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-            }
-        }
-
-        binding.bottomSheetResearch.btnConfigureGeminiKey.setOnClickListener {
-            showGeminiApiKeyDialog()
-        }
-
-        // Live Prediction Accuracy Audit Observer
-        viewModel.wingoAuditStats.observe(this) { stats ->
-            val sheet = binding.bottomSheetResearch
-            if (stats.totalAudited > 0) {
-                sheet.tvSheetAuditSessionCount.text = "${stats.totalAudited} Audited"
-                sheet.tvSheetAuditSizeAccuracy.text = "${"%.0f".format(stats.sizeWinPct)}% (${stats.sizeWins}/${stats.totalAudited})"
-                sheet.tvSheetAuditColorAccuracy.text = "${"%.0f".format(stats.colorWinPct)}% (${stats.colorWins}/${stats.totalAudited})"
-                sheet.tvSheetAuditNumberAccuracy.text = "${"%.0f".format(stats.numberWinPct)}% (${stats.numberWins}/${stats.totalAudited})"
-
-                val sign = if (stats.netUnitsProfit >= 0) "+" else ""
-                sheet.tvSheetAuditNetProfit.text = "Net: $sign${"%.2f".format(stats.netUnitsProfit)} Units (ROI: ${"%.1f".format(stats.roiPct)}%)"
-                val profitColor = if (stats.netUnitsProfit >= 0) R.color.accent_emerald else R.color.accent_rose
-                sheet.tvSheetAuditNetProfit.setTextColor(ContextCompat.getColor(this, profitColor))
-
-                sheet.tvSheetAuditPrimaryWinRate.text = "Size Win Rate: ${"%.0f".format(stats.sizeWinPct)}% (${stats.sizeWins}/${stats.totalAudited}) • ${stats.skipsCount} Skips"
-            } else {
-                sheet.tvSheetAuditSessionCount.text = "0 Audited"
-                sheet.tvSheetAuditSizeAccuracy.text = "--%"
-                sheet.tvSheetAuditColorAccuracy.text = "--%"
-                sheet.tvSheetAuditNumberAccuracy.text = "--%"
-                sheet.tvSheetAuditNetProfit.text = "Net: +0.00 Units (ROI: 0.0%)"
-                sheet.tvSheetAuditPrimaryWinRate.text = "Size Win Rate: --%"
-            }
-        }
-
-        // WinGo History Draws Table Observer
-        viewModel.wingoHistory.observe(this) { history ->
-            renderWingoHistoryTable(history)
         }
     }
 
+    private fun refreshStatusBadge() {
+        val status = if (viewModel.isPaused) {
+            "PAUSED"
+        } else if (viewModel.activeMode.value == EngineMode.COLOUR) {
+            viewModel.colourEngine.engineStatus.value ?: "SYNCING"
+        } else {
+            viewModel.aviatorEngine.connectionStatus.value ?: viewModel.webConnectionStatus.value ?: "STANDBY"
+        }
 
+        binding.tvConnectionStatus.text = status
+        val colorRes = when (status) {
+            "LIVE", "OBSERVING", "CONNECTED" -> R.color.accent_emerald
+            "SYNCING", "CONNECTING", "ROUND START" -> R.color.accent_cyan
+            "CRASH DETECTED", "ERROR" -> R.color.accent_rose
+            "PAUSED" -> R.color.accent_amber
+            else -> R.color.text_muted
+        }
+        val color = ContextCompat.getColor(this, colorRes)
+        binding.tvConnectionStatus.setTextColor(color)
+        val dot = ContextCompat.getDrawable(this, R.drawable.bg_status_dot)?.mutate()
+        dot?.setTint(color)
+        binding.viewStatusDot.background = dot
+    }
 
-    /**
-     * Renders the pre-crash alert banner's headline/subtitle for the given live multiplier.
-     * Called both when the alert first fires and on every subsequent live multiplier tick so the
-     * banner never shows a stale value while the round keeps climbing toward the crash.
-     */
+    private fun updateRoomChips(activeRoom: ColourRoom) {
+        val sheet = binding.bottomSheetResearch
+        val pairs = listOf(
+            binding.chipRoom30s to ColourRoom.ROOM_30S,
+            binding.chipRoom1m to ColourRoom.ROOM_1M,
+            binding.chipRoom3m to ColourRoom.ROOM_3M,
+            binding.chipRoom5m to ColourRoom.ROOM_5M,
+            sheet.sheetChip30s to ColourRoom.ROOM_30S,
+            sheet.sheetChip1m to ColourRoom.ROOM_1M,
+            sheet.sheetChip3m to ColourRoom.ROOM_3M,
+            sheet.sheetChip5m to ColourRoom.ROOM_5M
+        )
+        val unselColor = ContextCompat.getColor(this, R.color.text_secondary)
+        for ((chip, room) in pairs) {
+            if (room == activeRoom) {
+                chip.setBackgroundResource(R.drawable.bg_segmented_active)
+                chip.setTextColor(Color.WHITE)
+            } else {
+                chip.setBackgroundResource(0)
+                chip.setTextColor(unselColor)
+            }
+        }
+    }
+
+    private fun renderColourPrediction(pred: ColourPrediction) {
+        val sheet = binding.bottomSheetResearch
+
+        // 1. Top HUD Signal Pill
+        val hudSignal = binding.tvHudColourSignal
+        if (!pred.isActionable || pred.recommendedMarket == "HOLD") {
+            val leanTag = when (pred.predictedColour) {
+                ColourChoice.GREEN -> "HOLD (G ${pred.greenProbabilityPct.toInt()}%)"
+                ColourChoice.RED -> "HOLD (R ${pred.redProbabilityPct.toInt()}%)"
+                ColourChoice.HOLD -> "HOLD"
+            }
+            hudSignal.text = leanTag
+            hudSignal.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            hudSignal.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, R.color.bg_card)
+            )
+        } else {
+            hudSignal.text = "${pred.recommendedTarget} ${pred.primaryConfidencePct}%"
+            val (fgColor, bgColor) = when (pred.recommendedTarget) {
+                "GREEN" -> R.color.wingo_green to R.color.tint_green_bg
+                "RED" -> R.color.wingo_red to R.color.tint_red_bg
+                "BIG" -> R.color.wingo_big to R.color.tint_amber_bg
+                else -> R.color.wingo_small to R.color.tint_blue_bg
+            }
+            hudSignal.setTextColor(ContextCompat.getColor(this, fgColor))
+            hudSignal.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, bgColor)
+            )
+        }
+
+        // 2. Studio Card
+        sheet.tvSheetColourLast.text = pred.lastResultSummary
+        sheet.tvPredTierBadge.text = pred.signalTier
+
+        val tierColor = when (pred.signalTier) {
+            "STRONG" -> R.color.accent_emerald
+            "CLEAR" -> R.color.accent_cyan
+            else -> R.color.text_secondary
+        }
+        sheet.tvPredTierBadge.setTextColor(ContextCompat.getColor(this, tierColor))
+
+        if (pred.isActionable) {
+            sheet.tvPredHeroTarget.text = "${pred.recommendedMarket}: ${pred.recommendedTarget}"
+            val heroColor = when (pred.recommendedTarget) {
+                "GREEN" -> R.color.wingo_green
+                "RED" -> R.color.wingo_red
+                "BIG" -> R.color.wingo_big
+                else -> R.color.wingo_small
+            }
+            sheet.tvPredHeroTarget.setTextColor(ContextCompat.getColor(this, heroColor))
+            sheet.tvPredHeroPct.text = "${pred.primaryConfidencePct}%"
+            sheet.tvPredHeroPct.setTextColor(ContextCompat.getColor(this, heroColor))
+        } else {
+            sheet.tvPredHeroTarget.text = "HOLD — NO EDGE"
+            sheet.tvPredHeroTarget.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
+            sheet.tvPredHeroPct.text = "${pred.primaryConfidencePct}%"
+            sheet.tvPredHeroPct.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+
+        val evSign = if (pred.expectedValue >= 0) "+" else ""
+        sheet.tvPredHeroMeta.text =
+            "Round #${pred.targetPeriod.takeLast(5)} • EV $evSign${"%.3f".format(pred.expectedValue)} • H=${"%.2f".format(pred.shannonEntropyColour)}"
+
+        // Colour Split Bars
+        sheet.tvProbGreen.text = "GREEN ${"%.1f".format(pred.greenProbabilityPct)}%"
+        sheet.tvProbRed.text = "RED ${"%.1f".format(pred.redProbabilityPct)}%"
+        sheet.pbColourBalance.progress = pred.greenProbabilityPct.roundToInt().coerceIn(0, 100)
+
+        val violetPrefix = if (pred.violetAlertActive) "HIGH VIOLET RISK (0/5): " else "Violet (0/5) Risk: "
+        sheet.tvProbViolet.text = "$violetPrefix${"%.1f".format(pred.violetProbabilityPct)}%"
+        sheet.tvProbViolet.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (pred.violetAlertActive) R.color.accent_purple else R.color.text_secondary
+            )
+        )
+
+        // Size Bias Well
+        sheet.tvPredSizeLean.text = pred.predictedSize.name
+        sheet.tvPredSizeLean.setTextColor(
+            ContextCompat.getColor(
+                this,
+                when (pred.predictedSize.name) {
+                    "BIG" -> R.color.wingo_big
+                    "SMALL" -> R.color.wingo_small
+                    else -> R.color.text_secondary
+                }
+            )
+        )
+        sheet.tvProbSizeSplit.text = "B ${pred.bigProbabilityPct.toInt()}% / S ${pred.smallProbabilityPct.toInt()}%"
+
+        // Walk-Forward Backtest display
+        sheet.tvWalkForwardAcc.text = if (pred.walkForwardSampleCount > 0) {
+            "${"%.1f".format(pred.walkForwardColourHitPct)}% (${pred.walkForwardSampleCount})"
+        } else {
+            "--%"
+        }
+
+        sheet.tvPredReasoning.text = "${pred.modelConsensus} • ${pred.reasoning}"
+
+        // Top-3 Digit Balls
+        sheet.llTopDigitsContainer.removeAllViews()
+        for (digitInfo in pred.topDigits) {
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(6), dp(3), dp(8), dp(3))
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.marginStart = dp(6)
+                layoutParams = lp
+                setBackgroundResource(R.drawable.bg_pill_badge)
+            }
+            val ball = TextView(this).apply {
+                text = digitInfo.digit.toString()
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                val sizePx = dp(20)
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+                val bg = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_wingo_ball)?.mutate()
+                bg?.setTint(digitDisplayColor(digitInfo.baseColour, digitInfo.isViolet))
+                background = bg
+            }
+            val probTv = TextView(this).apply {
+                text = " ${"%.0f".format(digitInfo.probabilityPct)}%"
+                textSize = 10f
+                typeface = Typeface.MONOSPACE
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+            }
+            pill.addView(ball)
+            pill.addView(probTv)
+            sheet.llTopDigitsContainer.addView(pill)
+        }
+
+        // Sub-Model Telemetry Rows
+        sheet.llSubModelsContainer.removeAllViews()
+        if (pred.subModelSignals.isEmpty()) {
+            val tv = TextView(this).apply {
+                text = "Collecting >= 4 draws to activate sub-models..."
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+            }
+            sheet.llSubModelsContainer.addView(tv)
+        } else {
+            for (sig in pred.subModelSignals) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(3), 0, dp(3))
+                }
+                val tvName = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
+                    text = sig.name
+                    textSize = 11f
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                }
+                val leanStr = if (sig.greenProbability >= 50.0) {
+                    "G ${"%.1f".format(sig.greenProbability)}%"
+                } else {
+                    "R ${"%.1f".format(100.0 - sig.greenProbability)}%"
+                }
+                val tvLean = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+                    text = leanStr
+                    textSize = 11f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(
+                        ContextCompat.getColor(
+                            this@MainActivity,
+                            when {
+                                sig.greenProbability >= 52.0 -> R.color.wingo_green
+                                sig.greenProbability <= 48.0 -> R.color.wingo_red
+                                else -> R.color.text_muted
+                            }
+                        )
+                    )
+                }
+                val tvWf = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+                    gravity = Gravity.END
+                    text = "WF ${"%.0f".format(sig.walkForwardHitPct)}% • w=${"%.2f".format(sig.weight)}"
+                    textSize = 10f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+                }
+                row.addView(tvName)
+                row.addView(tvLean)
+                row.addView(tvWf)
+                sheet.llSubModelsContainer.addView(row)
+            }
+        }
+    }
+
+    private fun renderColourHistory(draws: List<ColourDraw>, audits: List<ColourPredictionAudit>) {
+        val sheet = binding.bottomSheetResearch
+        val auditMap = audits.associateBy { it.periodId }
+
+        sheet.llColourBeadRoad.removeAllViews()
+        sheet.llColourHistoryTable.removeAllViews()
+
+        if (draws.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "Syncing live room draw stream..."
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+                setPadding(0, dp(8), 0, dp(8))
+            }
+            sheet.llColourHistoryTable.addView(emptyTv)
+            return
+        }
+
+        // Bead road (last 14 draws, newest left)
+        for (draw in draws.take(14)) {
+            val ball = TextView(this).apply {
+                text = draw.number.toString()
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                val sizePx = dp(24)
+                val lp = LinearLayout.LayoutParams(sizePx, sizePx)
+                lp.marginEnd = dp(5)
+                layoutParams = lp
+                val bg = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_wingo_ball)?.mutate()
+                bg?.setTint(digitDisplayColor(draw.baseColour, draw.isViolet))
+                background = bg
+            }
+            sheet.llColourBeadRoad.addView(ball)
+        }
+
+        // History table (top 15 draws)
+        for (draw in draws.take(15)) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(5), 0, dp(5))
+            }
+            val audit = auditMap[draw.periodId]
+            val hitBadge = when {
+                audit == null -> ""
+                audit.isColourWin -> " [HIT]"
+                else -> " [MISS]"
+            }
+            val tvPeriod = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f)
+                text = "#${draw.periodId.takeLast(5)}$hitBadge"
+                textSize = 11f
+                typeface = Typeface.MONOSPACE
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        when {
+                            audit == null -> R.color.text_primary
+                            audit.isColourWin -> R.color.accent_emerald
+                            else -> R.color.accent_rose
+                        }
+                    )
+                )
+            }
+            val tvDigit = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.6f)
+                text = draw.number.toString()
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(digitDisplayColor(draw.baseColour, draw.isViolet))
+            }
+            val tvColour = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
+                text = if (draw.isViolet) "${draw.baseColour}+V" else draw.baseColour
+                textSize = 11f
+                setTextColor(digitDisplayColor(draw.baseColour, draw.isViolet))
+            }
+            val tvSize = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
+                text = draw.size
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        if (draw.size == "BIG") R.color.wingo_big else R.color.wingo_small
+                    )
+                )
+            }
+            row.addView(tvPeriod)
+            row.addView(tvDigit)
+            row.addView(tvColour)
+            row.addView(tvSize)
+            sheet.llColourHistoryTable.addView(row)
+        }
+    }
+
+    private fun digitDisplayColor(baseColour: String, isViolet: Boolean): Int {
+        return when {
+            isViolet -> ContextCompat.getColor(this, R.color.wingo_violet)
+            baseColour == "GREEN" -> ContextCompat.getColor(this, R.color.wingo_green)
+            else -> ContextCompat.getColor(this, R.color.wingo_red)
+        }
+    }
+
     private fun renderAlertBannerText(liveM: Double) {
         if (userDismissedAlertBanner) return
-        val titleText = if (isPreCrashAlertTarget10x) {
-            "🎯 TARGET >10x CASHOUT SIGNAL @ %.2fx".format(liveM)
+        binding.tvAlertTitle.text = if (isPreCrashAlertTarget10x) {
+            "TARGET >10x ANOMALY @ %.2fx".format(liveM)
         } else {
-            "⚡ MICRO-BLINK DETECTED @ %.2fx — CASH OUT NOW!".format(liveM)
+            "PRE-CRASH ANOMALY @ %.2fx".format(liveM)
         }
-        val subText = if (isPreCrashAlertTarget10x) {
-            "High-Value Pre-Crash Anomaly Detected at %.2fx • Cash Out Now!".format(liveM)
-        } else {
-            "Crash animation hitch detected BEFORE crash • Tap Cash Out!"
-        }
-        binding.tvAlertTitle.text = titleText
-        binding.tvAlertSubtitle.text = subText
+        binding.tvAlertSubtitle.text = "Cadence / frame timing shift detected before crash"
     }
 
     private fun triggerImmediateVibration() {
         try {
-            val timings = longArrayOf(0L, 180L, 80L, 180L)
-            val amplitudes = intArrayOf(0, 255, 0, 255)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                val vibratorManager = getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
-                vibratorManager?.defaultVibrator?.vibrate(android.os.VibrationEffect.createWaveform(timings, amplitudes, -1))
+            val timings = longArrayOf(0L, 140L, 70L, 140L)
+            val amplitudes = intArrayOf(0, 220, 0, 220)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator?.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 @Suppress("DEPRECATION")
-                val vibrator = getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(android.os.VibrationEffect.createWaveform(timings, amplitudes, -1))
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    v?.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
                 } else {
                     @Suppress("DEPRECATION")
-                    vibrator?.vibrate(timings, -1)
+                    v?.vibrate(timings, -1)
                 }
             }
-        } catch (e: Exception) {}
+        } catch (_: Exception) {
+        }
     }
 
     private fun setupListeners() {
         val sheet = binding.bottomSheetResearch
 
-        // Target Mode Segmented Switch Listeners
-        binding.btnTargetStandard.setOnClickListener {
-            viewModel.setTarget10xMode(false)
-            Toast.makeText(this, "⚡ Mode: Standard (All Flights >= 2.00x)", Toast.LENGTH_SHORT).show()
+        // Independent Engine Switchers
+        binding.btnModeColour.setOnClickListener {
+            viewModel.switchEngineMode(EngineMode.COLOUR)
+        }
+        binding.btnModeAviator.setOnClickListener {
+            viewModel.switchEngineMode(EngineMode.AVIATOR)
         }
 
-        binding.btnTarget10x.setOnClickListener {
-            viewModel.setTarget10xMode(true)
-            Toast.makeText(this, "🎯 Mode: Sniper (>10x High-Multiplier Only)", Toast.LENGTH_SHORT).show()
-        }
-
-        sheet.btnSheetTabWingo.setOnClickListener {
-            sheet.layoutSheetWingo.visibility = View.VISIBLE
-            sheet.layoutSheetAviator.visibility = View.GONE
-            sheet.btnSheetTabWingo.setBackgroundResource(R.drawable.bg_toggle_selected)
-            sheet.btnSheetTabWingo.setTextColor(Color.WHITE)
-            sheet.btnSheetTabAviator.setBackgroundResource(0)
-            sheet.btnSheetTabAviator.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-        }
-
-        sheet.btnSheetTabAviator.setOnClickListener {
-            sheet.layoutSheetAviator.visibility = View.VISIBLE
-            sheet.layoutSheetWingo.visibility = View.GONE
-            sheet.btnSheetTabAviator.setBackgroundResource(R.drawable.bg_toggle_selected)
-            sheet.btnSheetTabAviator.setTextColor(Color.WHITE)
-            sheet.btnSheetTabWingo.setBackgroundResource(0)
-            sheet.btnSheetTabWingo.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-        }
-
-        // Full Re-sync & Engine Restart Button (Purge Cache & Fetch Fresh Data)
-        sheet.btnSheetRefreshAll.setOnClickListener {
-            val rotate = android.view.animation.RotateAnimation(
-                0f, 360f,
-                android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
-                android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f
-            ).apply {
-                duration = 600
-                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        // Top Bar Actions
+        binding.btnQuickRefresh.setOnClickListener {
+            if (viewModel.activeMode.value == EngineMode.COLOUR) {
+                viewModel.colourEngine.refreshAllRooms()
+                Toast.makeText(this, "Syncing Colour Prediction rooms...", Toast.LENGTH_SHORT).show()
+            } else {
+                activeWebView.reload()
+                Toast.makeText(this, "Reloading WebView...", Toast.LENGTH_SHORT).show()
             }
-            sheet.btnSheetRefreshAll.startAnimation(rotate)
-
-            Toast.makeText(this, "🔄 Purging cache & restarting engine...", Toast.LENGTH_SHORT).show()
-            viewModel.resetAndResyncAll()
+        }
+        binding.btnOpenTools.setOnClickListener {
+            showToolsDialog()
         }
 
-        // WinGo Room Selection Chips (Top HUD & Bottom Sheet)
+        // Colour HUD Strip & Sheet Room Tabs
         val roomChips = listOf(
-            Pair(binding.chipWingo30s, WingoProtocolEngine.WingoRoom.WINGO_30S),
-            Pair(binding.chipWingo1m, WingoProtocolEngine.WingoRoom.WINGO_1M),
-            Pair(binding.chipWingo3m, WingoProtocolEngine.WingoRoom.WINGO_3M),
-            Pair(binding.chipWingo5m, WingoProtocolEngine.WingoRoom.WINGO_5M),
-            Pair(sheet.sheetChipWingo30s, WingoProtocolEngine.WingoRoom.WINGO_30S),
-            Pair(sheet.sheetChipWingo1m, WingoProtocolEngine.WingoRoom.WINGO_1M),
-            Pair(sheet.sheetChipWingo3m, WingoProtocolEngine.WingoRoom.WINGO_3M),
-            Pair(sheet.sheetChipWingo5m, WingoProtocolEngine.WingoRoom.WINGO_5M)
+            binding.chipRoom30s to ColourRoom.ROOM_30S,
+            binding.chipRoom1m to ColourRoom.ROOM_1M,
+            binding.chipRoom3m to ColourRoom.ROOM_3M,
+            binding.chipRoom5m to ColourRoom.ROOM_5M,
+            sheet.sheetChip30s to ColourRoom.ROOM_30S,
+            sheet.sheetChip1m to ColourRoom.ROOM_1M,
+            sheet.sheetChip3m to ColourRoom.ROOM_3M,
+            sheet.sheetChip5m to ColourRoom.ROOM_5M
         )
         for ((chip, room) in roomChips) {
-            chip.setOnClickListener {
-                viewModel.setWingoRoom(room)
+            chip.setOnClickListener { viewModel.colourEngine.setRoom(room) }
+        }
+
+        binding.tvHudColourSignal.setOnClickListener {
+            bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+
+        // Aviator HUD Strip Controls
+        binding.tvHudRoundId.setOnClickListener {
+            val rid = viewModel.aviatorEngine.currentRoundId.value ?: "--"
+            if (rid != "--") {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Round ID", rid))
+                Toast.makeText(this, "Copied Round ID: $rid", Toast.LENGTH_SHORT).show()
             }
         }
-
-        val exportAction = {
-            exportCsvAndShare("WINGO_AUDIT")
-        }
-
-        sheet.btnSheetExportData.setOnClickListener { exportAction() }
-        sheet.btnSheetCardExport.setOnClickListener { exportAction() }
-
-        // Stake Unit Quick Selection Buttons
-        fun updateStakeButtons(unit: Int) {
-            selectedBaseUnit = unit
-            val unsel = R.drawable.bg_toggle_unselected
-            val sel = R.drawable.bg_toggle_selected
-            val unselColor = ContextCompat.getColor(this, R.color.text_secondary)
-            sheet.btnStake10.setBackgroundResource(if (unit == 10) sel else unsel)
-            sheet.btnStake10.setTextColor(if (unit == 10) Color.WHITE else unselColor)
-            sheet.btnStake50.setBackgroundResource(if (unit == 50) sel else unsel)
-            sheet.btnStake50.setTextColor(if (unit == 50) Color.WHITE else unselColor)
-            sheet.btnStake100.setBackgroundResource(if (unit == 100) sel else unsel)
-            sheet.btnStake100.setTextColor(if (unit == 100) Color.WHITE else unselColor)
-            sheet.btnStake500.setBackgroundResource(if (unit == 500) sel else unsel)
-            sheet.btnStake500.setTextColor(if (unit == 500) Color.WHITE else unselColor)
-
-            viewModel.wingoPrediction.value?.let { updateStakingNote(it, selectedBaseUnit) }
-        }
-
-        sheet.btnStake10.setOnClickListener { updateStakeButtons(10) }
-        sheet.btnStake50.setOnClickListener { updateStakeButtons(50) }
-        sheet.btnStake100.setOnClickListener { updateStakeButtons(100) }
-        sheet.btnStake500.setOnClickListener { updateStakeButtons(500) }
+        binding.tvHudSurvival.setOnClickListener { showProbabilityDetailsDialog() }
+        binding.btnTargetStandard.setOnClickListener { viewModel.aviatorEngine.setTarget10xMode(false) }
+        binding.btnTarget10x.setOnClickListener { viewModel.aviatorEngine.setTarget10xMode(true) }
 
         binding.ivAlertDismiss.setOnClickListener {
             userDismissedAlertBanner = true
             binding.bannerPreCrashAlert.visibility = View.GONE
         }
 
-        binding.btnToggleBubble.setOnClickListener {
-            toggleBubbleOverlayMode()
+        // Analytics Sheet Controls
+        sheet.btnSheetClose.setOnClickListener {
+            bottomSheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
         }
-
-        binding.floatingBubbleWidget.setOnClickListener {
-            toggleBubbleOverlayMode()
-        }
-
-        binding.chipCurRound.setOnClickListener {
-            val rid = viewModel.currentRoundId.value ?: "--"
-            if (rid != "--") {
-                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Round ID", rid))
-                Toast.makeText(this, "Copied Round ID: $rid", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        binding.chipSurvivalProb.setOnClickListener {
-            showProbabilityDetailsDialog()
-        }
-
-        binding.chipTargetSelector.setOnClickListener {
-            showTargetMultiplierPicker()
-        }
-
-        binding.btnOpenDiagnostics.setOnClickListener {
-            TrafficInspectorDialog(this, viewModel).show()
-        }
-
-        binding.btnCheckUpdate.setOnClickListener {
-            checkForAppUpdates(showToastIfCurrent = true)
-        }
-
-        sheet.btnSheetBetExposure.setOnClickListener {
-            showBetVolumeExposureDialog()
-        }
-
-        sheet.btnSheetProvablyFair.setOnClickListener {
-            showProvablyFairDialog()
-        }
-
-        sheet.btnSheetReload.setOnClickListener {
-            binding.webView.reload()
-            Toast.makeText(this, "Reloading target page...", Toast.LENGTH_SHORT).show()
-        }
-
-        sheet.btnSheetPauseResume.setOnClickListener {
-            viewModel.togglePause()
-            if (viewModel.isPaused) {
-                sheet.btnSheetPauseResume.text = getString(R.string.btn_resume)
+        sheet.btnSheetRefresh.setOnClickListener {
+            if (viewModel.activeMode.value == EngineMode.COLOUR) {
+                viewModel.colourEngine.refreshAllRooms()
+                Toast.makeText(this, "Resyncing Colour Prediction engine...", Toast.LENGTH_SHORT).show()
             } else {
-                sheet.btnSheetPauseResume.text = getString(R.string.btn_pause)
+                activeWebView.reload()
             }
         }
-
-        binding.btnWebhookSync.setOnClickListener {
-            showWebhookConfigDialog()
+        sheet.btnSheetExport.setOnClickListener {
+            val type = if (viewModel.activeMode.value == EngineMode.COLOUR) "COLOUR_AUDIT" else "ROUNDS"
+            exportCsvAndShare(type)
         }
 
-        sheet.btnSheetWebhookConfig.setOnClickListener {
-            showWebhookConfigDialog()
-        }
+        sheet.btnConfigureAiInline.setOnClickListener { showAiConfigDialog() }
 
-        sheet.btnSheetCheckUpdate.setOnClickListener {
-            checkForAppUpdates(showToastIfCurrent = true)
-        }
+        // Aviator Studio Controls
+        sheet.btnAviatorTargetPicker.setOnClickListener { showTargetMultiplierPicker() }
+        sheet.btnSheetBetExposure.setOnClickListener { showBetVolumeExposureDialog() }
+        sheet.btnSheetProvablyFair.setOnClickListener { showProvablyFairDialog() }
 
-        sheet.btnExportRoundsCsv.setOnClickListener {
-            exportCsvAndShare("ROUNDS")
-        }
-
-        sheet.btnExportEventsCsv.setOnClickListener {
-            exportCsvAndShare("EVENTS")
-        }
-
-        sheet.btnExportFeaturesCsv.setOnClickListener {
-            exportCsvAndShare("FEATURES")
-        }
-
-        sheet.btnExportAlertsCsv.setOnClickListener {
-            exportCsvAndShare("ALERTS")
-        }
-
-        sheet.btnExportProtocolCsv.setOnClickListener {
-            exportCsvAndShare("PROTOCOL")
-        }
-
-        sheet.btnExportWingoCsv.setOnClickListener {
-            exportCsvAndShare("WINGO_AUDIT")
-        }
-
-        sheet.btnExportAllZip.setOnClickListener {
-            exportAllZipAndShare()
-        }
-
-        sheet.btnClearData.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Clear Research Database")
-                .setMessage("Are you sure you want to delete all recorded rounds, events, and extracted features?")
-                .setPositiveButton("Clear") { _, _ ->
-                    viewModel.clearAllData {
-                        runOnUiThread {
-                            Toast.makeText(this, "All research data cleared", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
-    }
-
-    private fun toggleBubbleOverlayMode() {
-        isBubbleModeActive = !isBubbleModeActive
-        if (isBubbleModeActive) {
-            binding.metricsStrip.visibility = View.GONE
-            binding.floatingBubbleWidget.visibility = View.VISIBLE
-            binding.btnToggleBubble.imageTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_cyan))
-            Toast.makeText(this, "Bubble Overlay Mode Enabled", Toast.LENGTH_SHORT).show()
-        } else {
-            binding.metricsStrip.visibility = View.VISIBLE
-            binding.floatingBubbleWidget.visibility = View.GONE
-            binding.btnToggleBubble.imageTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_purple))
-            Toast.makeText(this, "Restored Full Cockpit HUD", Toast.LENGTH_SHORT).show()
-        }
+        sheet.btnExportRoundsCsv.setOnClickListener { exportCsvAndShare("ROUNDS") }
+        sheet.btnExportEventsCsv.setOnClickListener { exportCsvAndShare("EVENTS") }
+        sheet.btnExportFeaturesCsv.setOnClickListener { exportCsvAndShare("FEATURES") }
+        sheet.btnExportAlertsCsv.setOnClickListener { exportCsvAndShare("ALERTS") }
+        sheet.btnExportProtocolCsv.setOnClickListener { exportCsvAndShare("PROTOCOL") }
+        sheet.btnExportAllZip.setOnClickListener { exportAllZipAndShare() }
     }
 
     private fun setupBackNavigation() {
@@ -916,8 +949,8 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 if (bottomSheetBehavior.state == BottomSheetBehavior.STATE_EXPANDED) {
                     bottomSheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
                     binding.bottomNav.menu.findItem(R.id.nav_game)?.isChecked = true
-                } else if (binding.webView.canGoBack()) {
-                    binding.webView.goBack()
+                } else if (activeWebView.canGoBack()) {
+                    activeWebView.goBack()
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -926,23 +959,85 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         })
     }
 
-    private fun showExportSuccessDialog(file: java.io.File) {
-        val saved = viewModel.zipExportManager.saveToDownloads(file)
-        val msg = if (saved) {
-            "File successfully saved to phone storage:\nDownloads/AviatorSignalLab/${file.name}"
-        } else {
-            "File generated: ${file.name}"
+    private fun showToolsDialog() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_tools, null)
+        val tvVer = dialogView.findViewById<TextView>(R.id.tvToolsVersion)
+        val btnReload = dialogView.findViewById<MaterialButton>(R.id.btnToolReload)
+        val btnPause = dialogView.findViewById<MaterialButton>(R.id.btnToolPauseResume)
+        val btnExport = dialogView.findViewById<MaterialButton>(R.id.btnToolExportActive)
+        val btnAi = dialogView.findViewById<MaterialButton>(R.id.btnToolAiConfig)
+        val btnWebhook = dialogView.findViewById<MaterialButton>(R.id.btnToolWebhook)
+        val btnUpdate = dialogView.findViewById<MaterialButton>(R.id.btnToolCheckUpdate)
+        val btnClear = dialogView.findViewById<MaterialButton>(R.id.btnToolClearData)
+
+        tvVer.text = "v${BuildConfig.VERSION_NAME}"
+        btnPause.text = getString(if (viewModel.isPaused) R.string.btn_resume else R.string.btn_pause)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        btnReload.setOnClickListener {
+            activeWebView.reload()
+            dialog.dismiss()
+        }
+        btnPause.setOnClickListener {
+            val paused = viewModel.togglePause()
+            Toast.makeText(this, if (paused) "Capture paused" else "Capture resumed", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+        btnExport.setOnClickListener {
+            dialog.dismiss()
+            if (viewModel.activeMode.value == EngineMode.COLOUR) {
+                exportCsvAndShare("COLOUR_AUDIT")
+            } else {
+                exportAllZipAndShare()
+            }
+        }
+        btnAi.setOnClickListener {
+            dialog.dismiss()
+            showAiConfigDialog()
+        }
+        btnWebhook.setOnClickListener {
+            dialog.dismiss()
+            showWebhookConfigDialog()
+        }
+        btnUpdate.setOnClickListener {
+            dialog.dismiss()
+            checkForAppUpdates(showToastIfCurrent = true)
+        }
+        btnClear.setOnClickListener {
+            dialog.dismiss()
+            AlertDialog.Builder(this)
+                .setTitle("Clear Stored Data")
+                .setMessage("Clear recorded Aviator rounds, events, and extracted features?")
+                .setPositiveButton("Clear") { _, _ ->
+                    viewModel.aviatorEngine.clearDatabase {
+                        runOnUiThread {
+                            Toast.makeText(this, "Database cleared", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
+        dialog.show()
+    }
+
+    private fun showExportSuccessDialog(file: File) {
+        val saved = viewModel.aviatorEngine.zipExportManager.saveToDownloads(file)
+        val msg = if (saved) {
+            "Saved to Downloads/AviatorSignalLab/${file.name}"
+        } else {
+            "Generated: ${file.name}"
+        }
         AlertDialog.Builder(this)
             .setTitle("Dataset Exported")
             .setMessage(msg)
-            .setPositiveButton("Open File") { _, _ ->
-                viewModel.zipExportManager.openExportFile(file)
-            }
-            .setNeutralButton("Share") { _, _ ->
-                viewModel.zipExportManager.shareExportFile(file)
-            }
+            .setPositiveButton("Open") { _, _ -> viewModel.aviatorEngine.zipExportManager.openExportFile(file) }
+            .setNeutralButton("Share") { _, _ -> viewModel.aviatorEngine.zipExportManager.shareExportFile(file) }
             .setNegativeButton("Done", null)
             .show()
     }
@@ -950,13 +1045,7 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     private fun exportCsvAndShare(type: String) {
         lifecycleScope.launch {
             try {
-                Toast.makeText(this@MainActivity, "Generating $type CSV...", Toast.LENGTH_SHORT).show()
-                val file = viewModel.exportSingleCsv(type)
-                if (type.contains("WINGO", ignoreCase = true)) {
-                    val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    val clip = android.content.ClipData.newPlainText("WinGo Audit CSV", file.readText())
-                    clipboard?.setPrimaryClip(clip)
-                }
+                val file = viewModel.exportCsvForType(type)
                 showExportSuccessDialog(file)
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
@@ -967,8 +1056,7 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     private fun exportAllZipAndShare() {
         lifecycleScope.launch {
             try {
-                Toast.makeText(this@MainActivity, "Packaging complete dataset into ZIP...", Toast.LENGTH_SHORT).show()
-                val zipFile = viewModel.zipExportManager.exportAllAsZip()
+                val zipFile = viewModel.aviatorEngine.zipExportManager.exportAllAsZip()
                 showExportSuccessDialog(zipFile)
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
@@ -980,32 +1068,22 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         lifecycleScope.launch {
             Toast.makeText(this@MainActivity, "Checking for updates...", Toast.LENGTH_SHORT).show()
             when (val result = updateManager.checkForUpdates()) {
-                is UpdateCheckResult.UpdateAvailable -> {
-                    showUpdateDialog(result.metadata)
+                is UpdateCheckResult.UpdateAvailable -> showUpdateDialog(result.metadata)
+                is UpdateCheckResult.UpToDate -> if (showToastIfCurrent) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("App is Up to Date")
+                        .setMessage("Version: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+                        .setPositiveButton("OK", null)
+                        .setNeutralButton("Settings") { _, _ -> showUpdateConfigDialog() }
+                        .show()
                 }
-                is UpdateCheckResult.UpToDate -> {
-                    if (showToastIfCurrent) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("App is Up to Date")
-                            .setMessage("Current Version: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\n\nNo newer version was found on update server.")
-                            .setPositiveButton("OK", null)
-                            .setNeutralButton("Settings") { _, _ ->
-                                showUpdateConfigDialog()
-                            }
-                            .show()
-                    }
-                }
-                is UpdateCheckResult.Error -> {
-                    if (showToastIfCurrent) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Update Check Notice")
-                            .setMessage(result.message)
-                            .setPositiveButton("OK", null)
-                            .setNeutralButton("Settings") { _, _ ->
-                                showUpdateConfigDialog()
-                            }
-                            .show()
-                    }
+                is UpdateCheckResult.Error -> if (showToastIfCurrent) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Update Check Notice")
+                        .setMessage(result.message)
+                        .setPositiveButton("OK", null)
+                        .setNeutralButton("Settings") { _, _ -> showUpdateConfigDialog() }
+                        .show()
                 }
             }
         }
@@ -1017,8 +1095,8 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         dialog.setContentView(R.layout.dialog_update_config)
 
         val tvInstalled = dialog.findViewById<TextView>(R.id.tvCurrentInstalledVersion)
-        val etUrl = dialog.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etUpdateUrl)
-        val etToken = dialog.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etGitHubToken)
+        val etUrl = dialog.findViewById<TextInputEditText>(R.id.etUpdateUrl)
+        val etToken = dialog.findViewById<TextInputEditText>(R.id.etGitHubToken)
         val btnReset = dialog.findViewById<Button>(R.id.btnResetDefaultUpdate)
         val btnCancel = dialog.findViewById<Button>(R.id.btnCancelUpdateConfig)
         val btnSave = dialog.findViewById<Button>(R.id.btnSaveUpdateConfig)
@@ -1032,21 +1110,16 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
             updateManager.setGitHubToken(null)
             etUrl.setText(updateManager.getEffectiveUpdateUrl())
             etToken.setText("")
-            Toast.makeText(this, "Reset to default GitHub Releases URL", Toast.LENGTH_SHORT).show()
         }
-
         btnCancel.setOnClickListener { dialog.dismiss() }
-
         btnSave.setOnClickListener {
             val url = etUrl.text?.toString()?.trim()
             val token = etToken.text?.toString()?.trim()
             updateManager.setCustomUpdateUrl(if (!url.isNullOrBlank()) url else null)
             updateManager.setGitHubToken(if (!token.isNullOrBlank()) token else null)
-            Toast.makeText(this, "Update settings saved", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
             checkForAppUpdates(showToastIfCurrent = true)
         }
-
         dialog.show()
     }
 
@@ -1062,11 +1135,10 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         val btnNow = dialog.findViewById<Button>(R.id.btnUpdateNow)
         val btnLater = dialog.findViewById<Button>(R.id.btnUpdateLater)
 
-        tvComparison.text = "Current: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) → New: v${metadata.versionName} (${metadata.versionCode})"
+        tvComparison.text = "Current: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) -> New: v${metadata.versionName} (${metadata.versionCode})"
         tvNotes.text = metadata.releaseNotes ?: "Bug fixes and enhancements."
 
         btnLater.setOnClickListener { dialog.dismiss() }
-
         btnNow.setOnClickListener {
             btnNow.isEnabled = false
             btnLater.isEnabled = false
@@ -1077,10 +1149,9 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 val result = updateManager.downloadAndInstallApk(metadata) { progress ->
                     runOnUiThread {
                         pbDownload.progress = progress
-                        tvStatus.text = "Downloading update: $progress%"
+                        tvStatus.text = "Downloading: $progress%"
                     }
                 }
-
                 result.onSuccess { apkFile ->
                     dialog.dismiss()
                     ApkInstaller.installApk(this@MainActivity, apkFile)
@@ -1091,7 +1162,6 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
                 }
             }
         }
-
         dialog.show()
     }
 
@@ -1100,59 +1170,55 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(R.layout.dialog_webhook_config)
 
-        val switchSync = dialog.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switchEnableWebhook)
-        val etUrl = dialog.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etWebhookUrl)
+        val switchSync = dialog.findViewById<SwitchMaterial>(R.id.switchEnableWebhook)
+        val etUrl = dialog.findViewById<TextInputEditText>(R.id.etWebhookUrl)
         val btnSave = dialog.findViewById<Button>(R.id.btnSaveWebhook)
         val btnCancel = dialog.findViewById<Button>(R.id.btnCancelWebhook)
 
-        switchSync.isChecked = viewModel.webhookSyncManager.isSyncEnabled
-        etUrl.setText(viewModel.webhookSyncManager.webhookUrl)
+        switchSync.isChecked = viewModel.aviatorEngine.webhookSyncManager.isSyncEnabled
+        etUrl.setText(viewModel.aviatorEngine.webhookSyncManager.webhookUrl)
 
         btnCancel.setOnClickListener { dialog.dismiss() }
-
         btnSave.setOnClickListener {
-            val url = etUrl.text?.toString()?.trim() ?: ""
-            viewModel.webhookSyncManager.webhookUrl = url
-            viewModel.webhookSyncManager.isSyncEnabled = switchSync.isChecked
-
-            val msg = if (switchSync.isChecked) "Auto Webhook Stream enabled" else "Webhook Stream disabled"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            viewModel.aviatorEngine.webhookSyncManager.webhookUrl = etUrl.text?.toString()?.trim() ?: ""
+            viewModel.aviatorEngine.webhookSyncManager.isSyncEnabled = switchSync.isChecked
             dialog.dismiss()
         }
-
         dialog.show()
     }
 
-    // WebViewStatusListener Callbacks
     override fun onPageLoadStarted(url: String) {
-        viewModel.setConnectionStatus("CONNECTING")
+        viewModel.setWebConnectionStatus("CONNECTING")
         binding.webProgressBar.visibility = View.VISIBLE
     }
 
     override fun onPageLoadFinished(url: String) {
-        viewModel.setConnectionStatus("CONNECTED")
+        viewModel.setWebConnectionStatus("CONNECTED")
         binding.webProgressBar.visibility = View.GONE
     }
 
     override fun onRendererCrashed() {
-        viewModel.onDiagnosticsReceived("CRITICAL: WebView renderer crashed. Rebuilding WebView...")
-        binding.webViewContainer.removeAllViews()
-        val newWebView = WebView(this)
-        binding.webViewContainer.addView(newWebView)
-        setupWebView()
-        binding.webView.loadUrl(BuildConfig.TARGET_URL)
+        viewModel.onDiagnosticsReceived("CRITICAL: WebView renderer crashed. Recreating WebView...")
+        binding.webViewContainer.removeView(activeWebView)
+        val replacement = WebView(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        binding.webViewContainer.addView(replacement, 0)
+        activeWebView = replacement
+        configureWebView(activeWebView)
+        activeWebView.loadUrl(BuildConfig.TARGET_URL)
     }
 
     override fun onWebError(description: String) {
         viewModel.onDiagnosticsReceived("WebView Error: $description")
     }
 
-    // WebChromeStatusListener Callbacks
     override fun onProgressChanged(progress: Int) {
         binding.webProgressBar.progress = progress
-        if (progress >= 100) {
-            binding.webProgressBar.visibility = View.GONE
-        }
+        if (progress >= 100) binding.webProgressBar.visibility = View.GONE
     }
 
     override fun onConsoleLog(level: String, message: String, sourceId: String, lineNumber: Int) {
@@ -1160,321 +1226,136 @@ class MainActivity : AppCompatActivity(), WebViewStatusListener, WebChromeStatus
     }
 
     private fun showTargetMultiplierPicker() {
-        val targets = arrayOf("1.50x", "1.80x", "2.00x (Standard)", "2.50x", "3.00x", "5.00x", "10.00x", "20.00x (Moonshot)")
+        val targets = arrayOf("1.50x", "1.80x", "2.00x", "2.50x", "3.00x", "5.00x", "10.00x", "20.00x")
         val values = doubleArrayOf(1.50, 1.80, 2.00, 2.50, 3.00, 5.00, 10.00, 20.00)
-
         AlertDialog.Builder(this)
-            .setTitle("🎯 Target Cashout Multiplier")
+            .setTitle("Target Survival Multiplier")
             .setItems(targets) { _, which ->
-                val selected = values[which]
-                viewModel.setTargetMultiplier(selected)
-                Toast.makeText(this, "Target set to ${"%.2f".format(selected)}x", Toast.LENGTH_SHORT).show()
+                viewModel.aviatorEngine.setTargetMultiplier(values[which])
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
     private fun showProbabilityDetailsDialog() {
-        val est = viewModel.survivalEstimate.value
-        val zones = viewModel.zoneProbabilities.value
-        val stats = viewModel.empiricalStats.value
-        val currentMult = viewModel.currentMultiplier.value ?: 1.00
+        val aviator = viewModel.aviatorEngine
+        val est = aviator.survivalEstimate.value
+        val zones = aviator.zoneProbabilities.value
+        val stats = aviator.empiricalStats.value
+        val currentMult = aviator.currentMultiplier.value ?: 1.00
 
         val sb = StringBuilder()
-        sb.append("✈️ FLIGHT TELEMETRY\n")
         sb.append("Current Multiplier: ${"%.2f".format(currentMult)}x\n")
         if (est != null) {
-            sb.append("Next Milestone: ${"%.2f".format(est.nextMilestone)}x (Survival: ${est.milestoneSurvivalPct}%)\n")
-            sb.append("Target Multiplier: ${"%.2f".format(est.targetMultiplier)}x (Hit Probability: ${est.targetHitPct}%)\n")
-            sb.append("Current Risk Tier: ${est.riskLevel.name}\n\n")
+            sb.append("Next Milestone: ${"%.2f".format(est.nextMilestone)}x (${est.milestoneSurvivalPct}%)\n")
+            sb.append("Target: ${"%.2f".format(est.targetMultiplier)}x (${est.targetHitPct}%)\n")
+            sb.append("Risk Tier: ${est.riskLevel.name}\n\n")
         }
-
         if (zones != null) {
-            sb.append("🎯 4-ZONE RESIDUAL PROBABILITY\n")
-            sb.append("🛡️ Safe Zone [1.00x - 2.00x]: ${zones.safePct}%\n")
-            sb.append("⚡ Boost Zone [2.01x - 5.00x]: ${zones.boostPct}%\n")
-            sb.append("🔥 Rocket Zone [5.01x - 20.00x]: ${zones.rocketPct}%\n")
-            sb.append("👑 Moonshot Zone [20.01x+]: ${zones.moonshotPct}%\n\n")
+            sb.append("Zone Distribution:\n")
+            sb.append("- Safe (1.00x-2.00x): ${zones.safePct}%\n")
+            sb.append("- Boost (2.01x-5.00x): ${zones.boostPct}%\n")
+            sb.append("- Rocket (5.01x-20.00x): ${zones.rocketPct}%\n")
+            sb.append("- Moonshot (20.01x+): ${zones.moonshotPct}%\n\n")
         }
-
         if (stats != null) {
-            sb.append("📊 CAPTURED ROUNDS EMPIRICAL STATS\n")
-            sb.append("Total Historical Rounds: ${stats.sampleSize}\n")
-            sb.append("Median Crash Multiplier: ${stats.medianMultiplier}x\n")
-            sb.append("Average Multiplier: ${stats.averageMultiplier}x\n")
-            sb.append("Historical Safe Zone: ${stats.safeZonePct}%\n")
-            sb.append("Historical Boost Zone: ${stats.boostZonePct}%\n")
-            sb.append("Historical Rocket Zone: ${stats.rocketZonePct}%\n")
-            sb.append("Historical Moonshot: ${stats.moonshotZonePct}%\n")
-        } else {
-            sb.append("📊 Historical rounds: Collecting live round data...\n")
+            sb.append("Empirical Captured Rounds (${stats.sampleSize}):\n")
+            sb.append("- Median: ${stats.medianMultiplier}x | Mean: ${stats.averageMultiplier}x\n")
         }
-
         AlertDialog.Builder(this)
-            .setTitle("🔬 Live Probability & Zone Matrix")
+            .setTitle("Aviator Probability Matrix")
             .setMessage(sb.toString())
             .setPositiveButton("OK", null)
-            .setNeutralButton("Change Target") { _, _ ->
-                showTargetMultiplierPicker()
-            }
+            .setNeutralButton("Change Target") { _, _ -> showTargetMultiplierPicker() }
             .show()
     }
 
     private fun showBetVolumeExposureDialog() {
-        val telem = viewModel.betTelemetry.value ?: com.example.aviatorsignallab.protocol.ServerReverseEngine.currentTelemetry
-        val mult = viewModel.currentMultiplier.value ?: 1.00
+        val telem = viewModel.aviatorEngine.betTelemetry.value ?: ServerReverseEngine.currentTelemetry
+        val mult = viewModel.aviatorEngine.currentMultiplier.value ?: 1.00
 
         val sb = StringBuilder()
-        sb.append("📊 REAL-TIME CASINO EXPOSURE TELEMETRY\n")
-        sb.append("Current Round: ${telem.roundId}\n")
-        sb.append("Current Multiplier: ${"%.2f".format(mult)}x\n\n")
-
-        sb.append("💰 WAGER VOLUME BREAKDOWN:\n")
-        sb.append("• Total Wager Pool: $${"%.2f".format(telem.totalWagerPool)}\n")
-        sb.append("• Total Bets In Round: ${telem.totalBetsCount} bets\n")
-        sb.append("• Cashed Out to Players: $${"%.2f".format(telem.cashedOutAmount)}\n")
-        sb.append("• Money Remaining in Flight: $${"%.2f".format(telem.activeWagerRemaining)}\n\n")
-
-        sb.append("⚠️ CASINO NET MARGIN / PROFIT:\n")
-        val plSign = if (telem.casinoNetProfitLoss >= 0) "+$" else "-$"
-        sb.append("• Net Operator Margin: $plSign${"%.2f".format(kotlin.math.abs(telem.casinoNetProfitLoss))}\n")
-        sb.append("• Active Whales Threatening Pool: ${telem.whaleThreatCount} high-rollers\n\n")
+        sb.append("Round: ${telem.roundId} @ ${"%.2f".format(mult)}x\n\n")
+        sb.append("Total Bets: ${telem.totalBetsCount}\n")
+        sb.append("Wager Pool: ${"%.2f".format(telem.totalWagerPool)}\n")
+        sb.append("Cashed Out: ${"%.2f".format(telem.cashedOutAmount)}\n")
+        sb.append("In Flight: ${"%.2f".format(telem.activeWagerRemaining)}\n")
+        val plSign = if (telem.casinoNetProfitLoss >= 0) "+" else "-"
+        sb.append("Operator Margin: $plSign${"%.2f".format(abs(telem.casinoNetProfitLoss))}\n")
 
         if (telem.whaleBets.isNotEmpty()) {
-            sb.append("🐋 ACTIVE WHALE RADAR (Wagers > $500):\n")
+            sb.append("\nLarge Active Bets:\n")
             for (w in telem.whaleBets.take(5)) {
-                val state = if (w.isCashedOut) "CASHED @ ${w.cashedMultiplier}x" else "IN FLIGHT (Target ${w.autoCashout}x)"
-                sb.append("• ${w.userId}: $${"%.2f".format(w.amount)} -> $state\n")
+                val state = if (w.isCashedOut) "Cashed @ ${w.cashedMultiplier}x" else "Active"
+                sb.append("- ${w.userId}: ${"%.2f".format(w.amount)} ($state)\n")
             }
-        } else {
-            sb.append("• No whales (> $500) detected in current flight.\n")
         }
-
         AlertDialog.Builder(this)
-            .setTitle("📊 Live Player Bets & Casino Exposure")
+            .setTitle("Live Orderbook Telemetry")
             .setMessage(sb.toString())
             .setPositiveButton("OK", null)
             .show()
     }
 
     private fun showProvablyFairDialog() {
-        val view = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(40, 20, 40, 10)
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(6))
+        }
+        val capturedSeed = viewModel.aviatorEngine.protocolEngine.lastCapturedServerSeed ?: ""
+        val capturedMult = viewModel.aviatorEngine.protocolEngine.lastCrashFinalMultiplier
+            .takeIf { it > 1.0 } ?: (viewModel.aviatorEngine.currentMultiplier.value ?: 1.00)
+
+        val etServerSeed = EditText(this).apply {
+            hint = "Enter 64-char server seed from round audit"
+            setText(capturedSeed)
+            textSize = 12f
+        }
+        val etClientSeed = EditText(this).apply {
+            hint = "Enter combined client seed"
+            textSize = 12f
+        }
+        val etRecordedMul = EditText(this).apply {
+            hint = "Recorded crash multiplier"
+            setText("%.2f".format(capturedMult))
+            textSize = 12f
         }
 
-        val etServerSeed = android.widget.EditText(this).apply {
-            hint = "Server Seed (64 hex characters)"
-            setText("4f9c1b82e307521a084bc5e67923485f2693892019ab763c8ef78201a036495b")
-            textSize = 12f
-        }
-        val etClientSeed = android.widget.EditText(this).apply {
-            hint = "Client Seed (3 player seeds combined)"
-            setText("0987654321_1234567890_5555555555")
-            textSize = 12f
-        }
-        val etRecordedMul = android.widget.EditText(this).apply {
-            hint = "Recorded Crash Multiplier (e.g. 2.45)"
-            setText("%.2f".format(viewModel.currentMultiplier.value ?: 2.00))
-            textSize = 12f
-        }
-
-        view.addView(android.widget.TextView(this).apply { text = "Server Seed (Hex):"; textSize = 11f; setTextColor(ContextCompat.getColor(context, R.color.text_muted)) })
+        view.addView(TextView(this).apply { text = "Server Seed:"; textSize = 11f })
         view.addView(etServerSeed)
-        view.addView(android.widget.TextView(this).apply { text = "Combined Client Seed:"; textSize = 11f; setTextColor(ContextCompat.getColor(context, R.color.text_muted)) })
+        view.addView(TextView(this).apply { text = "Client Seed:"; textSize = 11f })
         view.addView(etClientSeed)
-        view.addView(android.widget.TextView(this).apply { text = "Recorded Crash Multiplier:"; textSize = 11f; setTextColor(ContextCompat.getColor(context, R.color.text_muted)) })
+        view.addView(TextView(this).apply { text = "Recorded Multiplier:"; textSize = 11f })
         view.addView(etRecordedMul)
 
         AlertDialog.Builder(this)
-            .setTitle("🔐 Provably Fair SHA-512 Verifier")
+            .setTitle("Provably Fair SHA-512 Verifier")
             .setView(view)
             .setPositiveButton("Verify") { _, _ ->
                 val sSeed = etServerSeed.text.toString().trim()
                 val cSeed = etClientSeed.text.toString().trim()
+                if (sSeed.isEmpty() || cSeed.isEmpty()) {
+                    Toast.makeText(this, "Enter both server and client seeds", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 val recMul = etRecordedMul.text.toString().toDoubleOrNull() ?: 1.00
-
-                val res = viewModel.verifyProvablyFair(sSeed, cSeed, recMul)
-                val statusText = if (res.isValid) "✅ 100% PROVABLY FAIR VERIFIED" else "❌ DISCREPANCY DETECTED"
-
+                val res = viewModel.aviatorEngine.verifyProvablyFair(sSeed, cSeed, recMul)
+                val statusText = if (res.isValid) "VERIFIED MATCH" else "MISMATCH"
                 val detailMsg = """
-Status: $statusText
-Calculated Multiplier: ${res.calculatedMultiplier}x
-Recorded Multiplier: ${res.recordedMultiplier}x
-Instant 1.00x Crash: ${res.instantCrash}
-First 13 Hex (52 bits): ${res.first13Hex}
-Decimal (h): ${res.decimalValue}
-HMAC-SHA512: ${res.hmacSha512Hex.take(24)}...
+                    Status: $statusText
+                    Calculated: ${res.calculatedMultiplier}x
+                    Recorded: ${res.recordedMultiplier}x
+                    Instant 1.00x: ${res.instantCrash}
+                    HMAC-SHA512: ${res.hmacSha512Hex.take(24)}...
                 """.trimIndent()
-
                 AlertDialog.Builder(this)
-                    .setTitle("Cryptographic Audit Result")
+                    .setTitle("Audit Result")
                     .setMessage(detailMsg)
-                    .setPositiveButton("Done", null)
+                    .setPositiveButton("OK", null)
                     .show()
             }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun showWingoRadarDialog() {
-        val issue = viewModel.wingoIssue.value
-        val history = viewModel.wingoHistory.value ?: emptyList()
-        val trend = viewModel.wingoTrendSummary.value
-        val trans = viewModel.wingoTransitions.value
-
-        val sb = StringBuilder()
-        sb.append("🎯 WINGO / BIG-SMALL PROTOCOL TELEMETRY\n")
-        if (issue != null) {
-            val lockStatus = if (issue.isLocked) "🔒 LOCKED (T-5s)" else "🟢 BETTING OPEN"
-            sb.append("Current Period: ${issue.currentPeriod} (${issue.room.displayName})\n")
-            sb.append("Server Countdown: ${issue.remainingSeconds}s ($lockStatus)\n\n")
-        } else {
-            sb.append("Current Period: Waiting for WinGo traffic...\n\n")
-        }
-
-        if (trend != null && trend.totalRoundsAnalyzed > 0) {
-            sb.append("📊 ROLLING PARITY & STREAK ANALYSIS:\n")
-            sb.append("• Total Draws Recorded: ${trend.totalRoundsAnalyzed}\n")
-            sb.append("• Big Ratio: ${trend.bigRatioPct}% (${trend.bigCount} draws)\n")
-            sb.append("• Small Ratio: ${trend.smallRatioPct}% (${trend.smallCount} draws)\n")
-            sb.append("• Current Streak: ${trend.currentStreakLength}x ${trend.currentStreakType}\n")
-            sb.append("• Max Big Streak: ${trend.maxBigStreak} | Max Small Streak: ${trend.maxSmallStreak}\n")
-
-            if (trend.isDragonActive) {
-                sb.append("⚡ ALERT: 🐉 DRAGON STREAK DETECTED (>= 5x ${trend.currentStreakType})\n")
-            }
-            sb.append("\n")
-        }
-
-        if (trans != null) {
-            sb.append("🔄 EMPIRICAL TRANSITION MATRIX:\n")
-            sb.append("• After Big -> Next Big: ${trans.afterBigNextBigPct}%\n")
-            sb.append("• After Big -> Next Small: ${trans.afterBigNextSmallPct}%\n")
-            sb.append("• After Small -> Next Small: ${trans.afterSmallNextSmallPct}%\n")
-            sb.append("• After Small -> Next Big: ${trans.afterSmallNextBigPct}%\n\n")
-        }
-
-        if (history.isNotEmpty()) {
-            sb.append("📜 RECENT DRAWS (LATEST 8):\n")
-            for (draw in history.take(8)) {
-                sb.append("• #${draw.periodId.takeLast(4)}: ${draw.number} [${draw.size}] (${draw.color})\n")
-            }
-        } else {
-            sb.append("📜 Draw History: Open WinGo / Lottery tab inside WebView to capture live issue streams.\n")
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("🎯 WinGo Trend Radar")
-            .setMessage(sb.toString())
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun renderWingoHistoryTable(history: List<WingoProtocolEngine.WingoDrawResult>) {
-        val container = binding.bottomSheetResearch.llSheetWingoHistoryTable
-        container.removeAllViews()
-
-        val topItems = history.take(12)
-        if (topItems.isEmpty()) {
-            val tv = TextView(this).apply {
-                text = "Connecting to room draw results..."
-                setTextColor(ContextCompat.getColor(context, R.color.text_muted))
-                textSize = 12f
-                setPadding(0, 16, 0, 16)
-            }
-            container.addView(tv)
-            return
-        }
-
-        for (item in topItems) {
-            val row = android.widget.LinearLayout(this).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                setPadding(0, 8, 0, 8)
-                gravity = android.view.Gravity.CENTER_VERTICAL
-            }
-
-            val shortPeriod = if (item.periodId.length > 5) item.periodId.takeLast(5) else item.periodId
-            val tvPeriod = TextView(this).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
-                text = shortPeriod
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                textSize = 11f
-                typeface = android.graphics.Typeface.MONOSPACE
-            }
-
-            val ballColor = when (item.color.uppercase()) {
-                "RED", "RED_VIOLET" -> ContextCompat.getColor(this@MainActivity, R.color.wingo_red)
-                "GREEN", "GREEN_VIOLET" -> ContextCompat.getColor(this@MainActivity, R.color.wingo_green)
-                else -> ContextCompat.getColor(this@MainActivity, R.color.wingo_violet)
-            }
-
-            val tvBall = TextView(this).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
-                text = "  ${item.number}"
-                setTextColor(ballColor)
-                textSize = 12f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-
-            val tvSize = TextView(this).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
-                text = item.size
-                setTextColor(if (item.size == "BIG") ContextCompat.getColor(this@MainActivity, R.color.wingo_big) else ContextCompat.getColor(this@MainActivity, R.color.wingo_small))
-                textSize = 11f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-
-            val tvColor = TextView(this).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
-                text = item.color.replace("_", "/")
-                setTextColor(ballColor)
-                textSize = 10f
-            }
-
-            row.addView(tvPeriod)
-            row.addView(tvBall)
-            row.addView(tvSize)
-            row.addView(tvColor)
-            container.addView(row)
-        }
-    }
-
-    private fun updateStakingNote(pred: WingoTrendAnalyzer.BetPrediction, baseUnit: Int) {
-        val sheet = binding.bottomSheetResearch
-        if (!pred.isActionableBet || pred.primaryBetType == "SKIP") {
-            sheet.tvSheetPredStakingNote.text = "⛔ CAPITAL SHIELD: 0 UNITS (SKIP ROUND). No edge detected. Preserve bankroll for high-confidence rounds."
-            sheet.tvSheetPredStakingNote.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
-            return
-        }
-
-        val note = when (pred.primaryBetType) {
-            "SIZE" -> {
-                val profit = (baseUnit * 0.90).roundToInt()
-                val snipeNum = pred.recommendedNumbers.firstOrNull() ?: 7
-                val snipeStake = (baseUnit * 0.20).roundToInt().coerceAtLeast(1)
-                val snipeProfit = (snipeStake * 8.0).roundToInt()
-                "🎯 MAIN: ₹$baseUnit on ${pred.recommendedSize} (Payout ₹${baseUnit + profit}, Profit +₹$profit) • Cover: ₹$snipeStake on #$snipeNum (9.0x, +₹$snipeProfit)"
-            }
-            "COLOR" -> {
-                val profit = (baseUnit * 0.90).roundToInt()
-                "🎨 MAIN: ₹$baseUnit on ${pred.recommendedColor} (1.9x Payout ₹${baseUnit + profit}, Profit +₹$profit) • Trend Follower"
-            }
-            "NUMBER_SNIPE" -> {
-                val subStake = (baseUnit * 0.33).roundToInt().coerceAtLeast(1)
-                val totalStake = subStake * pred.recommendedNumbers.size
-                val winReturn = subStake * 9
-                val netProfit = winReturn - totalStake
-                "🔢 SNIPER: ₹$subStake each on [${pred.recommendedNumbers.joinToString(",")}] (Cost ₹$totalStake • Return ₹$winReturn, Net +₹$netProfit)"
-            }
-            else -> pred.stakingStrategyNote
-        }
-        sheet.tvSheetPredStakingNote.text = note
-        sheet.tvSheetPredStakingNote.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan))
-    }
-
-    private fun showGeminiApiKeyDialog() {
-        showAiConfigDialog()
     }
 
     private fun showAiConfigDialog() {
@@ -1487,14 +1368,14 @@ HMAC-SHA512: ${res.hmacSha512Hex.take(24)}...
         val btnTest = dialogView.findViewById<Button>(R.id.btnAiTestConnection)
         val btnLocal = dialogView.findViewById<Button>(R.id.btnAiUseLocalMode)
         val btnSave = dialogView.findViewById<Button>(R.id.btnAiSave)
-        val switchCadenceAlert = dialogView.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switchCadenceAlert)
+        val switchCadenceAlert = dialogView.findViewById<SwitchMaterial>(R.id.switchCadenceAlert)
 
-        switchCadenceAlert.isChecked = viewModel.cadenceAlertEnabled.value ?: true
+        switchCadenceAlert.isChecked = viewModel.aviatorEngine.cadenceAlertEnabled.value ?: true
         switchCadenceAlert.setOnCheckedChangeListener { _, isChecked ->
-            viewModel.setCadenceAlertEnabled(isChecked)
+            viewModel.aviatorEngine.setCadenceAlertEnabled(isChecked)
         }
 
-        val currentProvider = viewModel.aiProvider.value ?: AiConsensusEngine.AiProvider.OPENAI
+        val currentProvider = viewModel.colourEngine.aiProvider.value ?: AiConsensusEngine.AiProvider.OPENAI
         if (currentProvider == AiConsensusEngine.AiProvider.OPENAI) {
             rbOpenAi.isChecked = true
             tilKey.hint = "OpenAI API Key (sk-...)"
@@ -1502,8 +1383,7 @@ HMAC-SHA512: ${res.hmacSha512Hex.take(24)}...
             rbGemini.isChecked = true
             tilKey.hint = "Gemini API Key (aistudio.google.com)"
         }
-
-        etKey.setText(viewModel.aiApiKey.value ?: "")
+        etKey.setText(viewModel.colourEngine.aiApiKey.value ?: "")
 
         rbOpenAi.setOnCheckedChangeListener { _, isChecked ->
             if (isChecked) {
@@ -1518,10 +1398,7 @@ HMAC-SHA512: ${res.hmacSha512Hex.take(24)}...
             }
         }
 
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogView)
-            .create()
-
+        val dialog = AlertDialog.Builder(this).setView(dialogView).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
         btnTest.setOnClickListener {
@@ -1534,34 +1411,37 @@ HMAC-SHA512: ${res.hmacSha512Hex.take(24)}...
             }
             val provider = if (rbOpenAi.isChecked) AiConsensusEngine.AiProvider.OPENAI else AiConsensusEngine.AiProvider.GEMINI
             tvTestResult.visibility = View.VISIBLE
-            tvTestResult.text = "Testing connection to ${provider.displayName}..."
+            tvTestResult.text = "Testing ${provider.displayName}..."
             tvTestResult.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan))
 
             lifecycleScope.launch(Dispatchers.IO) {
                 val (success, msg) = AiConsensusEngine.testConnection(provider, key)
                 withContext(Dispatchers.Main) {
                     tvTestResult.text = msg
-                    if (success) {
-                        tvTestResult.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_emerald))
-                    } else {
-                        tvTestResult.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_rose))
-                    }
+                    tvTestResult.setTextColor(
+                        ContextCompat.getColor(
+                            this@MainActivity,
+                            if (success) R.color.accent_emerald else R.color.accent_rose
+                        )
+                    )
                 }
             }
         }
 
         btnLocal.setOnClickListener {
-            viewModel.saveAiConfig(AiConsensusEngine.AiProvider.OPENAI, "")
+            viewModel.colourEngine.saveAiConfig(AiConsensusEngine.AiProvider.OPENAI, "")
             dialog.dismiss()
         }
 
         btnSave.setOnClickListener {
             val key = etKey.text?.toString()?.trim() ?: ""
             val provider = if (rbOpenAi.isChecked) AiConsensusEngine.AiProvider.OPENAI else AiConsensusEngine.AiProvider.GEMINI
-            viewModel.saveAiConfig(provider, key)
+            viewModel.colourEngine.saveAiConfig(provider, key)
             dialog.dismiss()
         }
 
         dialog.show()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 }

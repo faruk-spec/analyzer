@@ -7,90 +7,90 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="16dp"
+    android:paddingStart="16dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="16dp"
     app:behavior_hideable="true"
     app:behavior_peekHeight="0dp"
     app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
 
     <!-- Drag Handle -->
     <View
-        android:layout_width="40dp"
+        android:layout_width="36dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="12dp"
-        android:background="@color/text_muted" />
+        android:background="@color/bg_card_border" />
 
-    <!-- Sheet Header with Mode Switcher -->
+    <!-- Studio Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:layout_marginBottom="12dp">
+        android:orientation="horizontal">
 
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/bg_toggle_unselected"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="2dp">
+            android:orientation="vertical">
 
             <TextView
-                android:id="@+id/btnSheetTabWingo"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/btnSheetTabAviator"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/bg_toggle_selected"
-                android:gravity="center"
-                android:text="@string/label_tab_aviator"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:id="@+id/tvSheetEngineTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Colour Prediction Studio"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvSheetEngineSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Quantitative Ensemble &amp; Walk-Forward Audit"
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvSheetRoundsAnalyzed"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="6dp"
-            android:text="Live Sync"
-            android:textColor="@color/accent_cyan"
-            android:textSize="11sp" />
-
         <ImageButton
-            android:id="@+id/btnSheetRefreshAll"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:id="@+id/btnSheetRefresh"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
             android:background="@drawable/bg_pill_badge"
-            android:contentDescription="Full Re-sync and Restart Engine"
-            android:padding="6dp"
+            android:contentDescription="Sync Engine"
+            android:padding="7dp"
             android:src="@drawable/ic_refresh"
             app:tint="@color/accent_cyan" />
 
         <ImageButton
-            android:id="@+id/btnSheetExportData"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="6dp"
+            android:id="@+id/btnSheetExport"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
             android:background="@drawable/bg_pill_badge"
-            android:contentDescription="Export Rounds and Prediction Audit CSV"
-            android:padding="6dp"
+            android:contentDescription="Export CSV"
+            android:padding="7dp"
             android:src="@drawable/ic_download"
             app:tint="@color/accent_emerald" />
+
+        <ImageButton
+            android:id="@+id/btnSheetClose"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_pill_badge"
+            android:contentDescription="Close Panel"
+            android:padding="8dp"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_secondary" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="440dp"
+        android:layout_height="480dp"
         android:fillViewport="true">
 
         <LinearLayout
@@ -98,570 +98,76 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- ================= WINGO INTELLIGENCE SECTION ================= -->
+            <!-- ==================== COLOUR PREDICTION STUDIO ==================== -->
             <LinearLayout
-                android:id="@+id/layoutSheetWingo"
+                android:id="@+id/layoutSheetColour"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:visibility="visible">
 
-                <!-- Room Selector Tabs -->
+                <!-- Room Tabs + Active Period Card -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="12dp">
-
-                    <TextView
-                        android:id="@+id/sheetChipWingo30s"
-                        android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="4dp"
-                        android:background="@drawable/bg_toggle_selected"
-                        android:gravity="center"
-                        android:text="30s"
-                        android:textColor="#FFFFFF"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/sheetChipWingo1m"
-                        android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="4dp"
-                        android:background="@drawable/bg_toggle_unselected"
-                        android:gravity="center"
-                        android:text="1Min"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/sheetChipWingo3m"
-                        android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="4dp"
-                        android:background="@drawable/bg_toggle_unselected"
-                        android:gravity="center"
-                        android:text="3Min"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/sheetChipWingo5m"
-                        android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_toggle_unselected"
-                        android:gravity="center"
-                        android:text="5Min"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- AI Smart Bet Engine & Expected Value (EV) Card -->
-                <LinearLayout
-                    android:id="@+id/cardSheetPrediction"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
                     android:background="@drawable/bg_card"
-                    android:backgroundTint="#0E1E38"
                     android:orientation="vertical"
-                    android:padding="14dp"
-                    android:layout_marginBottom="10dp">
+                    android:padding="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_height="32dp"
+                        android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_segmented_track"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
 
                         <TextView
+                            android:id="@+id/sheetChip30s"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="@string/label_ai_smart_bet"
-                            android:textColor="@color/accent_blue_glow"
+                            android:background="@drawable/bg_segmented_active"
+                            android:gravity="center"
+                            android:text="30s"
+                            android:textColor="#FFFFFF"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/tvSheetPredSafety"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="3dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="3dp"
-                            android:text="HIGH EDGE"
-                            android:textColor="@color/accent_emerald"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <!-- Gemini AI Hybrid Status & Free Tier Config Row -->
-                    <LinearLayout
-                        android:id="@+id/layoutGeminiStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:background="#050B17"
-                        android:paddingStart="8dp"
-                        android:paddingTop="5dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="5dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tvGeminiStatus"
+                            android:id="@+id/sheetChip1m"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="@string/label_gemini_status"
-                            android:textColor="@color/accent_amber"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnConfigureGeminiKey"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="2dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="2dp"
-                            android:text="@string/label_configure_gemini"
-                            android:textColor="@color/accent_cyan"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <!-- Target Period vs Analyzed Period Bar -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:background="#0A1428"
-                        android:paddingStart="8dp"
-                        android:paddingTop="5dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="5dp"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
-
-                        <TextView
-                            android:id="@+id/tvSheetPredTargetPeriod"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="FOR ROUND: #-------------"
-                            android:textColor="@color/accent_cyan"
-                            android:fontFamily="monospace"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvSheetPredLastResult"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="LAST: --"
-                            android:textColor="@color/text_muted"
-                            android:textSize="9sp" />
-                    </LinearLayout>
-
-                    <!-- Hero Prediction Row -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="10dp">
-
-                        <TextView
-                            android:id="@+id/tvSheetPredSize"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_prediction_badge"
-                            android:text="@string/label_bet_small"
-                            android:textColor="@color/wingo_small"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvSheetPredColor"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="4dp"
-                            android:text="COLOR: RED"
-                            android:textColor="@color/wingo_red"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="1dp"
-                            android:layout_weight="1" />
-
-                        <TextView
-                            android:id="@+id/tvSheetPredConfidence"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-black"
-                            android:text="68%"
-                            android:textColor="@color/accent_blue_glow"
-                            android:textSize="20sp" />
-                    </LinearLayout>
-
-                    <!-- Mathematical EV & Payout Badge Strip -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="8dp">
-
-                        <TextView
-                            android:id="@+id/tvSheetPredPayout"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_status_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="3dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="3dp"
-                            android:text="1.9x (+90% NET PROFIT)"
-                            android:textColor="@color/wingo_big"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvSheetPredEV"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="3dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="3dp"
-                            android:text="EV: +$0.24 / Unit"
-                            android:textColor="@color/accent_emerald"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <!-- Interactive Staking Calculator & Unit Advice -->
-                    <LinearLayout
-                        android:id="@+id/layoutSheetStakingCalc"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="#070D1A"
-                        android:padding="8dp"
-                        android:layout_marginTop="8dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="STAKE SIZING PLAN"
-                                android:textColor="@color/text_muted"
-                                android:textSize="9sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/btnStake10"
-                                android:layout_width="32dp"
-                                android:layout_height="20dp"
-                                android:gravity="center"
-                                android:background="@drawable/bg_toggle_unselected"
-                                android:text="@string/label_stake_10"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="9sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/btnStake50"
-                                android:layout_width="32dp"
-                                android:layout_height="20dp"
-                                android:gravity="center"
-                                android:layout_marginStart="4dp"
-                                android:background="@drawable/bg_toggle_unselected"
-                                android:text="@string/label_stake_50"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="9sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/btnStake100"
-                                android:layout_width="36dp"
-                                android:layout_height="20dp"
-                                android:gravity="center"
-                                android:layout_marginStart="4dp"
-                                android:background="@drawable/bg_toggle_selected"
-                                android:text="@string/label_stake_100"
-                                android:textColor="#FFFFFF"
-                                android:textSize="9sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/btnStake500"
-                                android:layout_width="36dp"
-                                android:layout_height="20dp"
-                                android:gravity="center"
-                                android:layout_marginStart="4dp"
-                                android:background="@drawable/bg_toggle_unselected"
-                                android:text="@string/label_stake_500"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="9sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvSheetPredStakingNote"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:text="@string/label_main_bet_default"
-                            android:textColor="@color/accent_cyan"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <!-- Confidence Progress Bar -->
-                    <ProgressBar
-                        android:id="@+id/progressSheetPredConfidence"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="8dp"
-                        android:max="100"
-                        android:progress="68"
-                        android:progressTint="@color/accent_blue" />
-
-                    <!-- Reasoning text -->
-                    <TextView
-                        android:id="@+id/tvSheetPredReason"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Analyzing live trends..."
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
-
-                    <!-- Sub-model consensus and pattern metadata -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tvSheetPredPattern"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/label_pattern_default"
-                            android:textColor="@color/accent_cyan"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvSheetPredNumbers"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Numbers: 1, 3, 2"
-                            android:textColor="@color/wingo_big"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Live Session Accuracy, EV & PnL Scoreboard Card -->
-                <LinearLayout
-                    android:id="@+id/cardSheetAudit"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_card"
-                    android:backgroundTint="#0B192E"
-                    android:orientation="vertical"
-                    android:padding="12dp"
-                    android:layout_marginBottom="10dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/label_live_audit"
-                            android:textColor="@color/accent_cyan"
+                            android:gravity="center"
+                            android:text="1 Min"
+                            android:textColor="@color/text_secondary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/tvSheetAuditSessionCount"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0 Audited"
-                            android:textColor="@color/text_muted"
-                            android:textSize="10sp" />
-                    </LinearLayout>
-
-                    <!-- Simulated Net Profit & ROI Strip -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:background="#070D18"
-                        android:padding="6dp"
-                        android:layout_marginTop="6dp">
-
-                        <TextView
-                            android:id="@+id/tvSheetAuditNetProfit"
+                            android:id="@+id/sheetChip3m"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:text="Net Profit: +0.00 Units (ROI: 0.0%)"
-                            android:textColor="@color/accent_emerald"
+                            android:gravity="center"
+                            android:text="3 Min"
+                            android:textColor="@color/text_secondary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/tvSheetAuditPrimaryWinRate"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Primary Hit: --%"
-                            android:textColor="@color/accent_blue_glow"
-                            android:textSize="10sp"
+                            android:id="@+id/sheetChip5m"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="5 Min"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
-
-                        <!-- Size Accuracy -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Size Win (1.9x)"
-                                android:textColor="@color/text_muted"
-                                android:textSize="9sp" />
-                            <TextView
-                                android:id="@+id/tvSheetAuditSizeAccuracy"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="--%"
-                                android:textColor="@color/wingo_big"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <!-- Color Accuracy -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Color Win (1.9x)"
-                                android:textColor="@color/text_muted"
-                                android:textSize="9sp" />
-                            <TextView
-                                android:id="@+id/tvSheetAuditColorAccuracy"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="--%"
-                                android:textColor="@color/wingo_green"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <!-- Number Top-3 Hit -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Numbers (9.0x)"
-                                android:textColor="@color/text_muted"
-                                android:textSize="9sp" />
-                            <TextView
-                                android:id="@+id/tvSheetAuditNumberAccuracy"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="--%"
-                                android:textColor="@color/accent_purple"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <!-- Quick Export Pill -->
-                        <TextView
-                            android:id="@+id/btnSheetCardExport"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center_vertical"
-                            android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="5dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="5dp"
-                            android:text="@string/label_export"
-                            android:textColor="@color/accent_emerald"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Room Hero Status Card -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_card"
-                    android:backgroundTint="@color/bg_secondary"
-                    android:orientation="vertical"
-                    android:padding="12dp"
-                    android:layout_marginBottom="10dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -676,142 +182,524 @@
                             android:orientation="vertical">
 
                             <TextView
-                                android:id="@+id/tvSheetWingoRoomName"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="WinGo 30s"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvSheetWingoPeriod"
+                                android:id="@+id/tvSheetColourPeriod"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:fontFamily="monospace"
-                                android:text="Period: -------------"
-                                android:textColor="@color/accent_cyan"
+                                android:text="Period --"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvSheetColourLast"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Awaiting room draws"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="11sp" />
                         </LinearLayout>
 
-                        <!-- Live Countdown + Lock Status -->
                         <LinearLayout
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_timer_box"
+                            android:background="@drawable/bg_well"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
                             android:paddingStart="10dp"
-                            android:paddingTop="5dp"
+                            android:paddingTop="6dp"
                             android:paddingEnd="10dp"
-                            android:paddingBottom="5dp">
+                            android:paddingBottom="6dp">
 
                             <TextView
-                                android:id="@+id/tvSheetWingoCountdown"
+                                android:id="@+id/tvSheetColourTimer"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="6dp"
-                                android:fontFamily="sans-serif-black"
-                                android:text="00:00"
-                                android:textColor="#FFFFFF"
-                                android:textSize="16sp" />
+                                android:fontFamily="monospace"
+                                android:text="--:--"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
 
                             <TextView
-                                android:id="@+id/tvSheetWingoLock"
+                                android:id="@+id/tvSheetColourLock"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:background="@drawable/bg_pill_badge"
-                                android:paddingStart="6dp"
-                                android:paddingTop="2dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="2dp"
                                 android:text="OPEN"
                                 android:textColor="@color/wingo_green"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
+                </LinearLayout>
 
-                    <!-- Latest Result Snapshot -->
+                <!-- Hero Prediction Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="10dp">
+                        android:orientation="horizontal">
 
                         <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="NEXT ROUND FORECAST"
+                            android:textColor="@color/text_muted"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPredTierBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Latest Draw: "
+                            android:background="@drawable/bg_pill_badge"
+                            android:paddingStart="8dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="3dp"
+                            android:text="HOLD"
                             android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Primary Hero Signal & Confidence -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvPredHeroTarget"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="CALIBRATING"
+                                android:textColor="@color/text_primary"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPredHeroMeta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="monospace"
+                                android:text="EV -- • Entropy --"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11sp" />
+                        </LinearLayout>
 
                         <TextView
-                            android:id="@+id/tvSheetWingoBall"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_marginStart="6dp"
+                            android:id="@+id/tvPredHeroPct"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="--%"
+                            android:textColor="@color/accent_cyan"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Colour Probability Split + Violet + Size -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <!-- Green vs Red Split Well -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_wingo_ball"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textColor="#FFFFFF"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:layout_weight="1.35"
+                            android:background="@drawable/bg_well"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tvProbGreen"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="monospace"
+                                    android:text="GREEN --%"
+                                    android:textColor="@color/wingo_green"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvProbRed"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="monospace"
+                                    android:text="RED --%"
+                                    android:textColor="@color/wingo_red"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <ProgressBar
+                                android:id="@+id/pbColourBalance"
+                                style="?android:attr/progressBarStyleHorizontal"
+                                android:layout_width="match_parent"
+                                android:layout_height="5dp"
+                                android:layout_marginTop="6dp"
+                                android:max="100"
+                                android:progress="50"
+                                android:progressBackgroundTint="@color/wingo_red"
+                                android:progressTint="@color/wingo_green" />
+
+                            <TextView
+                                android:id="@+id/tvProbViolet"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:fontFamily="monospace"
+                                android:text="Violet (0/5) Risk: --%"
+                                android:textColor="@color/wingo_violet"
+                                android:textSize="10sp" />
+                        </LinearLayout>
+
+                        <!-- Size Bias Well -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="0.85"
+                            android:background="@drawable/bg_well"
+                            android:gravity="center_vertical"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="SIZE LEAN"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPredSizeLean"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="--"
+                                android:textColor="@color/wingo_big"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvProbSizeSplit"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="monospace"
+                                android:text="B --% / S --%"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="10sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Top-3 Digit Posterior Row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_well"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="10dp">
 
                         <TextView
-                            android:id="@+id/tvSheetWingoSize"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="TOP DIGITS"
+                            android:textColor="@color/text_muted"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/llTopDigitsContainer"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal" />
+                    </LinearLayout>
+
+                    <!-- Reasoning & AI Consensus Row -->
+                    <TextView
+                        android:id="@+id/tvPredReasoning"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Collecting draw history..."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvAiStatusInline"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Local Quantitative Model Active"
+                            android:textColor="@color/text_muted"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:id="@+id/btnConfigureAiInline"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="3dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="3dp"
-                            android:text="--"
-                            android:textColor="@color/wingo_big"
-                            android:textSize="11sp"
+                            android:paddingStart="9dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="9dp"
+                            android:paddingBottom="4dp"
+                            android:text="AI Settings"
+                            android:textColor="@color/accent_cyan"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvSheetWingoColor"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:background="@drawable/bg_pill_badge"
-                            android:paddingStart="8dp"
-                            android:paddingTop="3dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="3dp"
-                            android:text="--"
-                            android:textColor="@color/text_primary"
-                            android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
 
-
-
-                <!-- Live History Table (Matching Screenshot) -->
+                <!-- Accuracy & Walk-Forward Verification Card -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
                     android:background="@drawable/bg_card"
-                    android:backgroundTint="@color/bg_secondary"
                     android:orientation="vertical"
-                    android:padding="12dp"
-                    android:layout_marginBottom="12dp">
+                    android:padding="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="LIVE AUDIT &amp; WALK-FORWARD"
+                            android:textColor="@color/text_muted"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvAuditCountBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0 Audited"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Colour Hit"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvAuditColourAcc"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="--%"
+                                android:textColor="@color/wingo_green"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Size Hit"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvAuditSizeAcc"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="--%"
+                                android:textColor="@color/wingo_big"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Top-3 Digit"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvAuditDigitAcc"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="--%"
+                                android:textColor="@color/accent_purple"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Backtest WF"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvWalkForwardAcc"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="--%"
+                                android:textColor="@color/accent_cyan"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvAuditNetSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_well"
+                        android:fontFamily="monospace"
+                        android:padding="8dp"
+                        android:text="Actionable Signals: 0 • Net: 0.00 Units"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <!-- 6-Model Ensemble Weights -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="RECENT ROOM DRAWS"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:layout_marginBottom="8dp" />
+                        android:layout_marginBottom="6dp"
+                        android:text="SUB-MODEL TELEMETRY"
+                        android:textColor="@color/text_muted"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
 
-                    <!-- Table Header Row -->
+                    <LinearLayout
+                        android:id="@+id/llSubModelsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
+                <!-- Recent Bead Road & Draws History -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:text="RECENT DRAWS BEAD ROAD"
+                        android:textColor="@color/text_muted"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/llColourBeadRoad"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -821,7 +709,7 @@
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1.2"
+                            android:layout_weight="1.1"
                             android:text="Period"
                             android:textColor="@color/text_muted"
                             android:textSize="10sp"
@@ -830,8 +718,8 @@
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="0.8"
-                            android:text="Number"
+                            android:layout_weight="0.6"
+                            android:text="Digit"
                             android:textColor="@color/text_muted"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -840,7 +728,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="0.8"
-                            android:text="Big/Small"
+                            android:text="Colour"
                             android:textColor="@color/text_muted"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -848,8 +736,8 @@
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="0.8"
-                            android:text="Color"
+                            android:layout_weight="0.7"
+                            android:text="Size"
                             android:textColor="@color/text_muted"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -858,55 +746,200 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:background="@color/bg_card_border"
-                        android:layout_marginBottom="6dp" />
+                        android:layout_marginBottom="4dp"
+                        android:background="@color/bg_card_border" />
 
-                    <!-- Dynamic Table Rows Container -->
                     <LinearLayout
-                        android:id="@+id/llSheetWingoHistoryTable"
+                        android:id="@+id/llColourHistoryTable"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
-
                 </LinearLayout>
 
             </LinearLayout>
 
-
-            <!-- ================= AVIATOR RESEARCH SECTION ================= -->
+            <!-- ==================== AVIATOR SIGNAL STUDIO ==================== -->
             <LinearLayout
                 android:id="@+id/layoutSheetAviator"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="visible">
+                android:visibility="gone">
 
-                <!-- Activity Signal Card -->
+                <!-- Live Survival & Target Matrix Card -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
                     android:background="@drawable/bg_card"
-                    android:backgroundTint="@color/bg_secondary"
                     android:orientation="vertical"
-                    android:padding="14dp"
-                    android:layout_marginBottom="14dp">
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="CONDITIONAL SURVIVAL &amp; RISK MATRIX"
+                            android:textColor="@color/text_muted"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnAviatorTargetPicker"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_pill_badge"
+                            android:fontFamily="monospace"
+                            android:paddingStart="9dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="9dp"
+                            android:paddingBottom="3dp"
+                            android:text="Target: 2.00x"
+                            android:textColor="@color/accent_cyan"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Next Milestone"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvAviatorMilestoneProb"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="--%"
+                                android:textColor="@color/accent_emerald"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Target Odds"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvAviatorTargetProb"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="--%"
+                                android:textColor="@color/accent_cyan"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Event Rate"
+                                android:textColor="@color/text_muted"
+                                android:textSize="9sp" />
+
+                            <TextView
+                                android:id="@+id/tvAviatorEventRate"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="0 evt/s"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:id="@+id/tvAviatorZoneSummary"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="ACTIVITY SIGNAL (T-0.1s to T-5.0s PRE-CRASH)"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_well"
+                        android:fontFamily="monospace"
+                        android:padding="8dp"
+                        android:text="Safe --% | Boost --% | Rocket --% | Moon --%"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <!-- Scientific Pre-Crash Research Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="PRE-CRASH RESEARCH (T-0.1s TO T-5.0s)"
+                            android:textColor="@color/text_muted"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSheetRoundsAnalyzed"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0 rounds"
+                            android:textColor="@color/accent_cyan"
+                            android:textSize="10sp" />
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/tvSignalConclusion"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:text="@string/sig_no_signal"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -914,32 +947,34 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Scientific verification: Testing pre-crash network activity vs random live control periods."
-                        android:textColor="@color/text_muted"
-                        android:textSize="12sp" />
+                        android:text="Testing pre-crash network &amp; render windows against matched mid-flight controls."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
 
-                    <!-- Verification Stats Table -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="12dp">
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:orientation="vertical">
+
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Out-of-Sample Prec"
                                 android:textColor="@color/text_muted"
-                                android:textSize="10sp" />
+                                android:textSize="9sp" />
+
                             <TextView
                                 android:id="@+id/tvOutOfSamplePrec"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
                                 android:text="0.00"
                                 android:textColor="@color/text_primary"
                                 android:textSize="13sp"
@@ -951,16 +986,19 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:orientation="vertical">
+
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="False Positive Rate"
                                 android:textColor="@color/text_muted"
-                                android:textSize="10sp" />
+                                android:textSize="9sp" />
+
                             <TextView
                                 android:id="@+id/tvFalsePositiveRate"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
                                 android:text="0.0%"
                                 android:textColor="@color/accent_rose"
                                 android:textSize="13sp"
@@ -972,110 +1010,78 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:orientation="vertical">
+
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Confidence"
                                 android:textColor="@color/text_muted"
-                                android:textSize="10sp" />
+                                android:textSize="9sp" />
+
                             <TextView
                                 android:id="@+id/tvConfidenceLevel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
                                 android:text="LOW"
-                                android:textColor="@color/text_muted"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
-
                     </LinearLayout>
-
                 </LinearLayout>
 
-                <!-- Deep Server Reverse Engineering Tools -->
+                <!-- Orderbook & Crypto Tools -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
+                    android:layout_marginBottom="10dp"
+                    android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSheetBetExposure"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_height="44dp"
                         android:layout_marginEnd="6dp"
-                        android:text="@string/label_bet_volume"
-                        android:textSize="11sp"
+                        android:layout_weight="1"
+                        android:text="Orderbook Exposure"
                         android:textColor="@color/accent_cyan"
-                        app:backgroundTint="@color/bg_secondary"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/bg_card"
                         app:strokeColor="@color/bg_card_border"
                         app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSheetProvablyFair"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_height="44dp"
                         android:layout_marginStart="6dp"
-                        android:text="@string/label_sha512"
-                        android:textSize="11sp"
+                        android:layout_weight="1"
+                        android:text="SHA-512 Verifier"
                         android:textColor="@color/accent_purple"
-                        app:backgroundTint="@color/bg_secondary"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/bg_card"
                         app:strokeColor="@color/bg_card_border"
                         app:strokeWidth="1dp" />
                 </LinearLayout>
 
-                <!-- Quick Controls (Reload, Pause/Resume) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="10dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSheetReload"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/btn_reload"
-                        android:textColor="@color/text_primary"
-                        app:backgroundTint="@color/bg_secondary"
-                        app:strokeColor="@color/bg_card_border"
-                        app:strokeWidth="1dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSheetPauseResume"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="6dp"
-                        android:text="@string/btn_pause"
-                        android:textColor="@color/text_primary"
-                        app:backgroundTint="@color/bg_secondary"
-                        app:strokeColor="@color/bg_card_border"
-                        app:strokeWidth="1dp" />
-                </LinearLayout>
-
-                <!-- Export Buttons Grid -->
+                <!-- Research Dataset Exports -->
                 <GridLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:columnCount="2"
-                    android:rowCount="3"
-                    android:layout_marginBottom="10dp">
+                    android:layout_marginBottom="8dp"
+                    android:columnCount="2">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExportRoundsCsv"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
                         android:layout_columnWeight="1"
                         android:layout_marginEnd="4dp"
                         android:layout_marginBottom="6dp"
                         android:text="@string/btn_rounds_csv"
-                        android:textSize="11sp"
                         android:textColor="@color/text_primary"
+                        android:textSize="11sp"
                         app:backgroundTint="@color/bg_card"
                         app:strokeColor="@color/bg_card_border"
                         app:strokeWidth="1dp" />
@@ -1083,13 +1089,13 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExportEventsCsv"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
                         android:layout_columnWeight="1"
                         android:layout_marginStart="4dp"
                         android:layout_marginBottom="6dp"
                         android:text="@string/btn_events_csv"
-                        android:textSize="11sp"
                         android:textColor="@color/text_primary"
+                        android:textSize="11sp"
                         app:backgroundTint="@color/bg_card"
                         app:strokeColor="@color/bg_card_border"
                         app:strokeWidth="1dp" />
@@ -1097,110 +1103,54 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExportFeaturesCsv"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
                         android:layout_columnWeight="1"
                         android:layout_marginEnd="4dp"
                         android:layout_marginBottom="6dp"
                         android:text="@string/btn_features_csv"
-                        android:textSize="11sp"
                         android:textColor="@color/text_primary"
+                        android:textSize="11sp"
                         app:backgroundTint="@color/bg_card"
                         app:strokeColor="@color/bg_card_border"
                         app:strokeWidth="1dp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnExportProtocolCsv"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/btn_protocol_csv"
-                        android:textSize="11sp"
-                        android:textColor="@color/text_primary"
-                        app:backgroundTint="@color/bg_card"
-                        app:strokeColor="@color/bg_card_border"
-                        app:strokeWidth="1dp" />
-
-                    <!-- Alert accuracy log: every time a pre-crash alert actually fired, with the
-                         source (STUTTER/CADENCE/confirmed-by-both), fire multiplier, and the round's
-                         real crash outcome - so lead-time / false-positive accuracy can be analyzed
-                         offline from real play sessions. -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExportAlertsCsv"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_columnSpan="2"
-                        android:text="📊 Alert Accuracy Log (CSV)"
-                        android:textSize="11sp"
+                        android:layout_height="40dp"
+                        android:layout_columnWeight="1"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginBottom="6dp"
+                        android:text="@string/btn_alerts_csv"
                         android:textColor="@color/accent_emerald"
+                        android:textSize="11sp"
                         app:backgroundTint="@color/bg_card"
                         app:strokeColor="@color/accent_emerald"
                         app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnExportWingoCsv"
+                        android:id="@+id/btnExportProtocolCsv"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
                         android:layout_columnSpan="2"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/label_wingo_csv"
+                        android:text="@string/btn_protocol_csv"
+                        android:textColor="@color/text_primary"
                         android:textSize="11sp"
-                        android:textColor="@color/accent_cyan"
-                        app:strokeColor="@color/accent_cyan"
                         app:backgroundTint="@color/bg_card"
+                        app:strokeColor="@color/bg_card_border"
                         app:strokeWidth="1dp" />
-
                 </GridLayout>
 
-                <!-- EXPORT ALL (ZIP) Button -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnExportAllZip"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
+                    android:layout_height="46dp"
                     android:text="@string/btn_export_all"
-                    android:textColor="@color/bg_primary"
+                    android:textColor="#FFFFFF"
                     android:textStyle="bold"
-                    app:backgroundTint="@color/accent_cyan"
+                    app:backgroundTint="@color/accent_blue"
                     app:icon="@drawable/ic_download"
-                    app:iconTint="@color/bg_primary" />
-
-                <!-- Configure Webhook Stream Button -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSheetWebhookConfig"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/label_webhook_setup"
-                    android:textColor="@color/text_primary"
-                    app:backgroundTint="@color/bg_secondary"
-                    app:strokeColor="@color/accent_cyan"
-                    app:strokeWidth="1dp" />
-
-                <!-- Check Updates Button -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSheetCheckUpdate"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/label_check_updates"
-                    android:textColor="@color/text_primary"
-                    app:backgroundTint="@color/bg_card"
-                    app:strokeColor="@color/bg_card_border"
-                    app:strokeWidth="1dp" />
-
-                <!-- Clear Database Button -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnClearData"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/btn_clear_data"
-                    android:textColor="@color/accent_rose"
-                    app:backgroundTint="@color/bg_card"
-                    app:strokeColor="@color/accent_rose"
-                    app:strokeWidth="1dp" />
-
+                    app:iconTint="#FFFFFF" />
             </LinearLayout>
 
         </LinearLayout>

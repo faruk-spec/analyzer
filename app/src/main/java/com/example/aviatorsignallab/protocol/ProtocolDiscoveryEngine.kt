@@ -33,6 +33,9 @@ class ProtocolDiscoveryEngine(
     var lastCrashFinalMultiplier: Double = 0.0
         private set
 
+    var lastCapturedServerSeed: String? = null
+        private set
+
     var activeRound: GameRound? = null
         private set
 
@@ -137,6 +140,10 @@ class ProtocolDiscoveryEngine(
         }
 
         if (isCrashSignal && (currentState == GameState.LIVE || currentState == GameState.ROUND_START)) {
+            val capturedSeed = fieldMap["ss"] ?: fieldMap["serverSeed"] ?: fieldMap["server_seed"]
+            if (!capturedSeed.isNullOrBlank() && capturedSeed != "[REDACTED]") {
+                lastCapturedServerSeed = capturedSeed
+            }
             val finalMult = extractedMultiplier ?: currentMultiplier
             transitionToCrash(timestamp, finalMult)
         } else if (extractedMultiplier != null && extractedMultiplier >= 1.0) {
