@@ -199,9 +199,21 @@ object ColourPredictionModel {
         val bestSizeProb = if (bestSizeChoice == SizeChoice.BIG) pBig else pSmall
         val bestSizeEV = max(evBig, evSmall)
 
-        // 7. Honest Actionability Gate (Colour is first-class; never suppressed by Size)
-        val colourPassesGate = bestColourEV > 0.0 && bestColourProb >= 0.535 && entropyColour < 0.996
-        val sizePassesGate = bestSizeEV > 0.0 && bestSizeProb >= 0.535 && entropySize < 0.996
+        // 7. Strict Precision Gating (requires consensus >= 4/6, positive walk-forward skill, and EV margin)
+        val dominantColourAgree = if (bestColourChoice == ColourChoice.GREEN) agreeGreen else agreeRed
+        val wfColourQualified = calibration.sampleCount < 6 || calibration.ensembleColourHitPct >= 52.0
+        val wfSizeQualified = calibration.sampleCount < 6 || calibration.ensembleSizeHitPct >= 52.0
+
+        val colourPassesGate = dominantColourAgree >= 4 &&
+            wfColourQualified &&
+            bestColourEV >= 0.02 &&
+            bestColourProb >= 0.55 &&
+            entropyColour <= 0.990
+
+        val sizePassesGate = wfSizeQualified &&
+            bestSizeEV >= 0.02 &&
+            bestSizeProb >= 0.555 &&
+            entropySize <= 0.990
 
         val recommendedMarket: String
         val recommendedTarget: String

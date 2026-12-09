@@ -45,7 +45,8 @@ class ColourProtocolEngine(
         var trends: ColourTrendMetrics = ColourTrendMetrics(),
         var prediction: ColourPrediction = ColourPrediction(),
         val pendingPredictions: MutableMap<String, LockedPrediction> = mutableMapOf(),
-        val auditHistory: MutableList<ColourPredictionAudit> = mutableListOf()
+        val auditHistory: MutableList<ColourPredictionAudit> = mutableListOf(),
+        var cooldownRemaining: Int = 0
     )
 
     val roomStates: Map<ColourRoom, RoomState> = ColourRoom.entries.associateWith { RoomState(it) }
@@ -267,11 +268,11 @@ class ColourProtocolEngine(
         }
 
         if (periodChanged && state.history.size >= 4) {
-            val newPred = ColourPredictionModel.predict(state.history.toList(), resolvedPeriod)
+            val newPred = applyCooldownIfNeeded(state, ColourPredictionModel.predict(state.history.toList(), resolvedPeriod))
             state.prediction = newPred
             lockPredictionForTarget(state, newPred)
         } else if (state.history.isNotEmpty() && state.prediction.targetPeriod != resolvedPeriod) {
-            val newPred = ColourPredictionModel.predict(state.history.toList(), resolvedPeriod)
+            val newPred = applyCooldownIfNeeded(state, ColourPredictionModel.predict(state.history.toList(), resolvedPeriod))
             state.prediction = newPred
             lockPredictionForTarget(state, newPred)
         }
@@ -368,7 +369,7 @@ class ColourProtocolEngine(
 
         val snapshot = state.history.toList()
         state.trends = ColourPredictionModel.analyzeTrends(snapshot)
-        val pred = ColourPredictionModel.predict(snapshot, state.currentPeriod)
+        val pred = applyCooldownIfNeeded(state, ColourPredictionModel.predict(snapshot, state.currentPeriod))
         state.prediction = pred
         lockPredictionForTarget(state, pred)
 
@@ -408,7 +409,7 @@ class ColourProtocolEngine(
 
         val snapshot = state.history.toList()
         state.trends = ColourPredictionModel.analyzeTrends(snapshot)
-        val pred = ColourPredictionModel.predict(snapshot, state.currentPeriod)
+        val pred = applyCooldownIfNeeded(state, ColourPredictionModel.predict(snapshot, state.currentPeriod))
         state.prediction = pred
         lockPredictionForTarget(state, pred)
 
@@ -525,7 +526,28 @@ class ColourProtocolEngine(
             state.auditHistory.removeAt(state.auditHistory.size - 1)
         }
 
+        if (state.cooldownRemaining > 0) {
+            state.cooldownRemaining -= 1
+        }
+        if (audit.isActionable && !audit.isPrimaryWin) {
+            val recentActive = state.auditHistory.filter { it.isActionable }.take(2)
+            if (recentActive.size == 2 && !recentActive[0].isPrimaryWin && !recentActive[1].isPrimaryWin) {
+                state.cooldownRemaining = 2
+            }
+        }
+
         listener?.onAuditUpdated(room, getAuditStats(room), audit)
+    }
+
+    private fun applyCooldownIfNeeded(state: RoomState, raw: ColourPrediction): ColourPrediction {
+        if (state.cooldownRemaining <= 0 || !raw.isActionable) return raw
+        return raw.copy(
+            recommendedMarket = "HOLD",
+            recommendedTarget = "HOLD",
+            isActionable = false,
+            signalTier = "HOLD",
+            reasoning = "Regime-shift cooldown (${state.cooldownRemaining} rounds left) after 2 consecutive misses • ${raw.reasoning}"
+        )
     }
 
     @Synchronized
@@ -582,6 +604,7 @@ class ColourProtocolEngine(
             state.history.clear()
             state.pendingPredictions.clear()
             state.auditHistory.clear()
+            state.cooldownRemaining = 0
             state.trends = ColourTrendMetrics()
             state.prediction = ColourPrediction()
         }
