@@ -424,11 +424,11 @@ object ScriptInjector {
                         try {
                             var clone = response.clone();
                             clone.text().then(function(bodyText) {
-                                if (bodyText && bodyText.length > 0 && bodyText.length < 50000) {
+                                if (bodyText && bodyText.length > 0 && bodyText.length < 120000) {
                                     var lower = bodyText.toLowerCase();
                                     if (lower.indexOf('multiplier') !== -1 || lower.indexOf('crash') !== -1 || lower.indexOf('round') !== -1 || 
                                         lower.indexOf('wingo') !== -1 || lower.indexOf('lottery') !== -1 || lower.indexOf('issue') !== -1 ||
-                                        (url && (url.toLowerCase().indexOf('aviator') !== -1 || url.toLowerCase().indexOf('wingo') !== -1 || url.toLowerCase().indexOf('lottery') !== -1))) {
+                                        (url && (url.toLowerCase().indexOf('aviator') !== -1 || url.toLowerCase().indexOf('wingo') !== -1 || url.toLowerCase().indexOf('lottery') !== -1 || url.toLowerCase().indexOf('emerd') !== -1))) {
                                         safeDispatch("FETCH", "INCOMING", JSON.stringify({
                                             __url: url,
                                             __body: bodyText,
@@ -473,11 +473,11 @@ object ScriptInjector {
                         this.addEventListener('load', function() {
                             try {
                                 var text = self.responseText;
-                                if (text && text.length > 0 && text.length < 50000) {
+                                if (text && text.length > 0 && text.length < 120000) {
                                     var lower = text.toLowerCase();
                                     if (lower.indexOf('multiplier') !== -1 || lower.indexOf('crash') !== -1 || lower.indexOf('round') !== -1 || 
                                         lower.indexOf('wingo') !== -1 || lower.indexOf('lottery') !== -1 || lower.indexOf('issue') !== -1 ||
-                                        (self.__xhrUrl && (self.__xhrUrl.toLowerCase().indexOf('aviator') !== -1 || self.__xhrUrl.toLowerCase().indexOf('wingo') !== -1 || self.__xhrUrl.toLowerCase().indexOf('lottery') !== -1))) {
+                                        (self.__xhrUrl && (self.__xhrUrl.toLowerCase().indexOf('aviator') !== -1 || self.__xhrUrl.toLowerCase().indexOf('wingo') !== -1 || self.__xhrUrl.toLowerCase().indexOf('lottery') !== -1 || self.__xhrUrl.toLowerCase().indexOf('emerd') !== -1))) {
                                         safeDispatch("XHR", "INCOMING", JSON.stringify({
                                             __url: self.__xhrUrl,
                                             __body: text,

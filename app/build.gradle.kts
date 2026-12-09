@@ -15,8 +15,8 @@ android {
         applicationId = "com.aviator.signallab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "2.0.1"
+        versionCode = 57
+        versionName = "2.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

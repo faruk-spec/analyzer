@@ -28,6 +28,11 @@ class ColourProtocolEngine(
         fun onDomRoomDetected(room: ColourRoom) {}
     }
 
+    data class LockedPrediction(
+        val prediction: ColourPrediction,
+        val basedOnLatestPeriod: String
+    )
+
     data class RoomState(
         val room: ColourRoom,
         var currentPeriod: String = "--",
@@ -39,7 +44,7 @@ class ColourProtocolEngine(
         val history: MutableList<ColourDraw> = mutableListOf(),
         var trends: ColourTrendMetrics = ColourTrendMetrics(),
         var prediction: ColourPrediction = ColourPrediction(),
-        val pendingPredictions: MutableMap<String, ColourPrediction> = mutableMapOf(),
+        val pendingPredictions: MutableMap<String, LockedPrediction> = mutableMapOf(),
         val auditHistory: MutableList<ColourPredictionAudit> = mutableListOf()
     )
 
@@ -265,6 +270,10 @@ class ColourProtocolEngine(
             val newPred = ColourPredictionModel.predict(state.history.toList(), resolvedPeriod)
             state.prediction = newPred
             lockPredictionForTarget(state, newPred)
+        } else if (state.history.isNotEmpty() && state.prediction.targetPeriod != resolvedPeriod) {
+            val newPred = ColourPredictionModel.predict(state.history.toList(), resolvedPeriod)
+            state.prediction = newPred
+            lockPredictionForTarget(state, newPred)
         }
 
         val issue = ColourIssueInfo(state.currentPeriod, state.remainingSeconds, state.isLocked, room, state.issueSource)
@@ -411,16 +420,28 @@ class ColourProtocolEngine(
     }
 
     /**
-     * Locks the prediction for a targetPeriod only once (unless replacing an uncalibrated <4-draw placeholder).
-     * Prevents retroactive mutation of pending predictions before auditing.
+     * Locks or upgrades the pending prediction for [pred.targetPeriod].
+     * Critical fix: when DOM advances to period P+1 a second or two before CDN returns period P's draw,
+     * the initial prediction was computed without draw P. Once draw P arrives (making basedOnLatestPeriod
+     * newer), we MUST upgrade the prediction for P+1 so it uses the true t-1 draw instead of stale t-2.
      */
     private fun lockPredictionForTarget(state: RoomState, pred: ColourPrediction) {
         if (!isValidPeriodId(pred.targetPeriod)) return
+        val latestInHistory = state.history.firstOrNull()?.periodId ?: ""
         val existing = state.pendingPredictions[pred.targetPeriod]
-        if (existing == null || existing.modelConsensus.startsWith("Awaiting")) {
-            state.pendingPredictions[pred.targetPeriod] = pred
+
+        val shouldStore = when {
+            existing == null -> true
+            existing.prediction.modelConsensus.startsWith("Awaiting") -> true
+            latestInHistory.isNotEmpty() &&
+                (latestInHistory.toLongOrNull() ?: 0L) > (existing.basedOnLatestPeriod.toLongOrNull() ?: 0L) -> true
+            else -> false
         }
-        // Keep map bounded cleanly
+
+        if (shouldStore) {
+            state.pendingPredictions[pred.targetPeriod] = LockedPrediction(pred, latestInHistory)
+        }
+
         if (state.pendingPredictions.size > 30) {
             val oldestKey = state.pendingPredictions.keys.minByOrNull { it.toLongOrNull() ?: Long.MAX_VALUE }
             if (oldestKey != null && oldestKey != pred.targetPeriod) {
@@ -437,6 +458,8 @@ class ColourProtocolEngine(
         val state = roomStates[room] ?: return
         if (state.prediction.targetPeriod == updated.targetPeriod) {
             state.prediction = updated
+            val latest = state.history.firstOrNull()?.periodId ?: ""
+            state.pendingPredictions[updated.targetPeriod] = LockedPrediction(updated, latest)
             if (room == activeRoom) {
                 val issue = ColourIssueInfo(state.currentPeriod, state.remainingSeconds, state.isLocked, room, state.issueSource)
                 listener?.onRoomUpdated(room, issue, state.history.toList(), state.trends, updated)
@@ -446,7 +469,7 @@ class ColourProtocolEngine(
 
     private fun auditDrawResult(room: ColourRoom, draw: ColourDraw) {
         val state = roomStates[room] ?: return
-        val pending = state.pendingPredictions.remove(draw.periodId) ?: return
+        val pending = state.pendingPredictions.remove(draw.periodId)?.prediction ?: return
         if (state.auditHistory.any { it.periodId == draw.periodId }) return
 
         val isColourWin = pending.predictedColour != ColourChoice.HOLD &&

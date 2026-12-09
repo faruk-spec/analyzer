@@ -163,9 +163,9 @@ class ColourPredictionEngine(
                 val now = System.currentTimeMillis()
                 val lastFetch = lastFetchTimeByRoom[room] ?: 0L
 
-                // Poll rapidly near round rollover (<= 2s or >= cycle - 5s) or every 10s while open
+                // Poll rapidly right around round rollover (<= 2s or >= cycle - 5s) so P arrives before P+1 locks
                 val nearRollover = rem <= 2 || rem >= (room.cycleSeconds - 5)
-                val minGap = if (nearRollover) 2200L else 10000L
+                val minGap = if (nearRollover) 1400L else 9000L
 
                 if (now - lastFetch >= minGap) {
                     fetchRoomHistory(room)

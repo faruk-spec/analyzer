@@ -115,6 +115,28 @@ class ColourEngineTest {
     }
 
     @Test
+    fun testPendingPredictionUpgradesWhenDelayedPreviousDrawArrives() {
+        val engine = ColourProtocolEngine()
+        engine.setActiveRoom(ColourRoom.ROOM_30S)
+
+        val initial = (10 downTo 1).map { idx ->
+            makeDraw("202609291000500%02d".format(idx), if (idx % 2 == 0) 2 else 7)
+        }
+        engine.updateRoomHistory(ColourRoom.ROOM_30S, initial)
+
+        // DOM advances to period 12 before period 11 draw arrives from CDN
+        engine.updateRoomIssue(ColourRoom.ROOM_30S, "20260929100050012", 29, false, "DOM")
+        val state = engine.roomStates[ColourRoom.ROOM_30S]!!
+        val beforeBasedOn = state.pendingPredictions["20260929100050012"]?.basedOnLatestPeriod
+        assertEquals("20260929100050010", beforeBasedOn)
+
+        // Now period 11 arrives from CDN -> pending prediction for period 12 MUST upgrade to include 11
+        engine.updateRoomHistory(ColourRoom.ROOM_30S, listOf(makeDraw("20260929100050011", 9)))
+        val afterBasedOn = state.pendingPredictions["20260929100050012"]?.basedOnLatestPeriod
+        assertEquals("20260929100050011", afterBasedOn)
+    }
+
+    @Test
     fun testInsufficientHistoryReturnsHoldWithoutFabrication() {
         val twoDraws = listOf(
             makeDraw("20260929100010002", 4),

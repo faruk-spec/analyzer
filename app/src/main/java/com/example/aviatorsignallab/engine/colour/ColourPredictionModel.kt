@@ -368,65 +368,71 @@ object ColourPredictionModel {
         if (n < 3) return 0.50
         val seq = chrono.map { it.baseColour == "GREEN" }
 
+        // Exponential recency decay so current regime carries ~2x weight of older draws
+        fun decay(idx: Int): Double = exp(-0.025 * (n - 2 - idx))
+
         // Order 1
-        var g1 = 0
-        var tot1 = 0
+        var g1 = 0.0
+        var tot1 = 0.0
         val last1 = seq[n - 1]
         for (i in 0 until n - 1) {
             if (seq[i] == last1) {
-                tot1++
-                if (seq[i + 1]) g1++
+                val d = decay(i)
+                tot1 += d
+                if (seq[i + 1]) g1 += d
             }
         }
         val p1 = (g1 + PRIOR_STRENGTH_MARKOV_1) / (tot1 + 2.0 * PRIOR_STRENGTH_MARKOV_1)
-        val w1 = tot1 / (tot1 + 8.0)
+        val w1 = tot1 / (tot1 + 6.0)
 
         // Order 2
         var p2 = 0.50
         var w2 = 0.0
         if (n >= 4) {
-            var g2 = 0
-            var tot2 = 0
+            var g2 = 0.0
+            var tot2 = 0.0
             val a = seq[n - 2]
             val b = seq[n - 1]
             for (i in 0 until n - 2) {
                 if (seq[i] == a && seq[i + 1] == b) {
-                    tot2++
-                    if (seq[i + 2]) g2++
+                    val d = decay(i)
+                    tot2 += d
+                    if (seq[i + 2]) g2 += d
                 }
             }
             p2 = (g2 + PRIOR_STRENGTH_MARKOV_2) / (tot2 + 2.0 * PRIOR_STRENGTH_MARKOV_2)
-            w2 = (tot2 / (tot2 + 5.0)) * 1.4
+            w2 = (tot2 / (tot2 + 4.0)) * 1.45
         }
 
         // Order 3
         var p3 = 0.50
         var w3 = 0.0
         if (n >= 6) {
-            var g3 = 0
-            var tot3 = 0
+            var g3 = 0.0
+            var tot3 = 0.0
             val a = seq[n - 3]
             val b = seq[n - 2]
             val c = seq[n - 1]
             for (i in 0 until n - 3) {
                 if (seq[i] == a && seq[i + 1] == b && seq[i + 2] == c) {
-                    tot3++
-                    if (seq[i + 3]) g3++
+                    val d = decay(i)
+                    tot3 += d
+                    if (seq[i + 3]) g3 += d
                 }
             }
             p3 = (g3 + PRIOR_STRENGTH_MARKOV_3) / (tot3 + 2.0 * PRIOR_STRENGTH_MARKOV_3)
-            w3 = (tot3 / (tot3 + 4.0)) * 1.8
+            w3 = (tot3 / (tot3 + 3.0)) * 1.85
         }
 
         val denom = w1 + w2 + w3
         if (denom <= 0.0) return 0.50
         val blended = 0.50 + ((p1 - 0.5) * w1 + (p2 - 0.5) * w2 + (p3 - 0.5) * w3) / denom
-        return blended.coerceIn(0.32, 0.68)
+        return blended.coerceIn(0.30, 0.70)
     }
 
     /**
      * Model 3: Empirical Run-Length Survival Hazard & Alternation (Chop) Detector.
-     * Learns directly from this room's historical streaks whether streaks extend or revert.
+     * Isolates exact current run length with recency weighting.
      */
     private fun modelRunHazardColour(chrono: List<ColourDraw>): Double {
         val n = chrono.size
@@ -444,45 +450,47 @@ object ColourPredictionModel {
             if (seq[i] != seq[i - 1]) chopLen++ else break
         }
 
-        // Scan empirical streak continuation rate at exact length or >= length
-        var exactCont = 0
-        var exactTot = 0
-        var geCont = 0
-        var geTot = 0
+        var exactCont = 0.0
+        var exactTot = 0.0
+        var geCont = 0.0
+        var geTot = 0.0
 
         var runningStreak = 1
         for (i in 0 until n - 1) {
             if (i > 0 && seq[i] == seq[i - 1]) runningStreak++ else runningStreak = 1
+            val w = exp(-0.025 * (n - 2 - i))
             val continued = (seq[i + 1] == seq[i])
             if (runningStreak == streakLen) {
-                exactTot++
-                if (continued) exactCont++
+                exactTot += w
+                if (continued) exactCont += w
             }
             if (runningStreak >= streakLen) {
-                geTot++
-                if (continued) geCont++
+                geTot += w
+                if (continued) geCont += w
             }
         }
 
-        val pooledCont = (exactCont * 2.0) + geCont
-        val pooledTot = (exactTot * 2.0) + geTot
-        val pContinueStreak = (pooledCont + 1.5) / (pooledTot + 3.0)
+        val pContinueStreak = if (exactTot >= 3.0) {
+            (exactCont + 1.2) / (exactTot + 2.4)
+        } else {
+            (exactCont * 2.5 + geCont + 1.5) / (exactTot * 2.5 + geTot + 3.0)
+        }
 
         var pGreenFromStreak = if (latestIsGreen) pContinueStreak else (1.0 - pContinueStreak)
 
-        // If currently in an alternating chop (length >= 3), also test empirical chop continuation
         if (chopLen >= 3) {
-            var chopCont = 0
-            var chopTot = 0
+            var chopCont = 0.0
+            var chopTot = 0.0
             var runningChop = 1
             for (i in 0 until n - 1) {
                 if (i > 0 && seq[i] != seq[i - 1]) runningChop++ else runningChop = 1
                 if (runningChop >= 3) {
-                    chopTot++
-                    if (seq[i + 1] != seq[i]) chopCont++
+                    val w = exp(-0.025 * (n - 2 - i))
+                    chopTot += w
+                    if (seq[i + 1] != seq[i]) chopCont += w
                 }
             }
-            val pChopKeep = (chopCont + 2.5) / (chopTot + 5.0)
+            val pChopKeep = (chopCont + 1.5) / (chopTot + 3.0)
             // If chop continues, next is opposite of latestIsGreen
             val pGreenFromChop = if (latestIsGreen) (1.0 - pChopKeep) else pChopKeep
             pGreenFromStreak = 0.45 * pGreenFromStreak + 0.55 * pGreenFromChop
