@@ -24,11 +24,11 @@ import kotlin.math.sqrt
  */
 object ColourPredictionModel {
 
-    private const val PRIOR_STRENGTH_MARKOV_1 = 3.5
-    private const val PRIOR_STRENGTH_MARKOV_2 = 2.8
-    private const val PRIOR_STRENGTH_MARKOV_3 = 2.2
-    private const val MAX_CALIBRATED_PROB = 0.68
-    private const val MIN_CALIBRATED_PROB = 0.32
+    private const val PRIOR_STRENGTH_MARKOV_1 = 1.8
+    private const val PRIOR_STRENGTH_MARKOV_2 = 1.4
+    private const val PRIOR_STRENGTH_MARKOV_3 = 1.2
+    private const val MAX_CALIBRATED_PROB = 0.70
+    private const val MIN_CALIBRATED_PROB = 0.30
 
     fun analyzeTrends(historyNewestFirst: List<ColourDraw>): ColourTrendMetrics {
         if (historyNewestFirst.isEmpty()) return ColourTrendMetrics()
@@ -200,8 +200,8 @@ object ColourPredictionModel {
         val bestSizeEV = max(evBig, evSmall)
 
         // 7. Honest Actionability Gate (Colour is first-class; never suppressed by Size)
-        val colourPassesGate = bestColourEV > 0.008 && bestColourProb >= 0.545 && entropyColour < 0.994
-        val sizePassesGate = bestSizeEV > 0.008 && bestSizeProb >= 0.545 && entropySize < 0.994
+        val colourPassesGate = bestColourEV > 0.0 && bestColourProb >= 0.535 && entropyColour < 0.996
+        val sizePassesGate = bestSizeEV > 0.0 && bestSizeProb >= 0.535 && entropySize < 0.996
 
         val recommendedMarket: String
         val recommendedTarget: String
@@ -272,14 +272,14 @@ object ColourPredictionModel {
         return ColourPrediction(
             targetPeriod = targetPeriod,
             lastResultSummary = lastResultSummary,
-            predictedColour = if (colourPassesGate || bestColourProb >= 0.52) bestColourChoice else ColourChoice.HOLD,
+            predictedColour = if (colourPassesGate || bestColourProb >= 0.508) bestColourChoice else ColourChoice.HOLD,
             greenProbabilityPct = (pGreen * 100.0).round1(),
             redProbabilityPct = (pRed * 100.0).round1(),
             violetProbabilityPct = (pViolet * 100.0).round1(),
             violetAlertActive = violetAlert,
             colourConfidencePct = (bestColourProb * 100.0).roundToInt(),
             colourExpectedValue = bestColourEV.round3(),
-            predictedSize = if (sizePassesGate || bestSizeProb >= 0.52) bestSizeChoice else SizeChoice.HOLD,
+            predictedSize = if (sizePassesGate || bestSizeProb >= 0.508) bestSizeChoice else SizeChoice.HOLD,
             bigProbabilityPct = (pBig * 100.0).round1(),
             smallProbabilityPct = (pSmall * 100.0).round1(),
             sizeConfidencePct = (bestSizeProb * 100.0).roundToInt(),
@@ -347,12 +347,12 @@ object ColourPredictionModel {
         val z24 = if (n24 >= 8.0) (g24 - 0.5 * n24) / sqrt(0.25 * n24) else 0.0
 
         return when {
-            n24 >= 20.0 && abs(z24) >= 2.25 && ((p12 - 0.5) * z24 < 0.0) -> {
-                // Only mean-revert when extreme saturation AND short window is already turning
-                val reversion = if (z24 > 0) -0.09 else 0.09
+            n24 >= 16.0 && abs(z24) >= 1.90 -> {
+                // Statistically extreme saturation in 24 draws -> mean-reversion pull
+                val reversion = if (z24 > 0) -0.10 else 0.10
                 (0.50 + reversion).coerceIn(0.35, 0.65)
             }
-            abs(z24) >= 0.70 && ((p12 - 0.5) * (p24 - 0.5) > 0.0) -> {
+            abs(z24) >= 0.75 && ((p12 - 0.5) * (p24 - 0.5) > 0.0) -> {
                 // Short and medium horizons aligned -> regime persistence
                 (0.50 + (p12 - 0.5) * 0.45 + (p24 - 0.5) * 0.30 + (p60 - 0.5) * 0.15).coerceIn(0.35, 0.65)
             }
@@ -466,7 +466,7 @@ object ColourPredictionModel {
 
         val pooledCont = (exactCont * 2.0) + geCont
         val pooledTot = (exactTot * 2.0) + geTot
-        val pContinueStreak = (pooledCont + 3.0) / (pooledTot + 6.0)
+        val pContinueStreak = (pooledCont + 1.5) / (pooledTot + 3.0)
 
         var pGreenFromStreak = if (latestIsGreen) pContinueStreak else (1.0 - pContinueStreak)
 
@@ -661,11 +661,11 @@ object ColourPredictionModel {
         val defaultWeights = List(numModels) { 1.0 }
         val defaultHits = List(numModels) { 50.0 }
 
-        if (n < 8) {
+        if (n < 14) {
             return CalibrationResult(defaultWeights, defaultHits, 50.0, 50.0, 0)
         }
 
-        val startIdx = max(5, n - 35)
+        val startIdx = max(10, n - 35)
         val brierSums = DoubleArray(numModels)
         val hits = IntArray(numModels)
         val counts = IntArray(numModels)
@@ -685,10 +685,10 @@ object ColourPredictionModel {
 
             // Current online weights from steps before t
             val curWeights = DoubleArray(numModels) { idx ->
-                if (counts[idx] < 3) 1.0 else {
+                if (counts[idx] < 4) 1.0 else {
                     val meanBrier = brierSums[idx] / counts[idx]
-                    val skill = (0.25 - meanBrier) * 28.0
-                    exp(skill.coerceIn(-1.2, 1.2))
+                    val skill = (0.25 - meanBrier) * 18.0
+                    exp(skill.coerceIn(-1.0, 1.0))
                 }
             }
 
@@ -716,8 +716,8 @@ object ColourPredictionModel {
         val finalWeights = (0 until numModels).map { idx ->
             if (counts[idx] == 0) 1.0 else {
                 val meanBrier = brierSums[idx] / counts[idx]
-                val skill = (0.25 - meanBrier) * 28.0
-                exp(skill.coerceIn(-1.2, 1.2))
+                val skill = (0.25 - meanBrier) * 18.0
+                exp(skill.coerceIn(-1.0, 1.0))
             }
         }
         val finalHits = (0 until numModels).map { idx ->

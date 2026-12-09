@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.example.aviatorsignallab.ai.AiConsensusEngine
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,7 @@ class ColourPredictionEngine(
     @Volatile
     private var isActiveEngine: Boolean = false
 
+    private val gson = Gson()
     private var tickerJob: Job? = null
     private var pollerJob: Job? = null
     private var lastFetchTimeByRoom = mutableMapOf<ColourRoom, Long>()
@@ -99,6 +102,7 @@ class ColourPredictionEngine(
         }
 
         override fun onNewDraw(room: ColourRoom, draw: ColourDraw, history: List<ColourDraw>) {
+            saveRoomHistoryCache(room, history)
             if (room != _activeRoom.value) return
             val state = protocolEngine.getActiveRoomState()
             requestAiConsensusAsync(room, history, state.currentPeriod, state.prediction)
@@ -130,6 +134,13 @@ class ColourPredictionEngine(
         isActiveEngine = true
         _engineStatus.postValue(if ((_history.value?.size ?: 0) > 0) "LIVE" else "SYNCING")
         onDiagnostic("[COLOUR_ENGINE] Activated (Room=${(_activeRoom.value ?: ColourRoom.ROOM_30S).shortLabel})")
+
+        // Restore cached draws so Markov/Walk-Forward has rich history immediately
+        scope.launch(Dispatchers.IO) {
+            for (room in ColourRoom.entries) {
+                loadRoomHistoryCache(room)
+            }
+        }
 
         tickerJob?.cancel()
         tickerJob = scope.launch(Dispatchers.Default) {
@@ -196,6 +207,9 @@ class ColourPredictionEngine(
         _engineStatus.postValue("SYNCING")
         scope.launch(Dispatchers.IO) {
             protocolEngine.clearAll()
+            for (room in ColourRoom.entries) {
+                runCatching { File(application.filesDir, "colour_cache_${room.roomCode}.json").delete() }
+            }
             _history.postValue(emptyList())
             _trends.postValue(ColourTrendMetrics())
             _prediction.postValue(ColourPrediction())
@@ -226,8 +240,31 @@ class ColourPredictionEngine(
                     val body = resp.body?.string()
                     if (!body.isNullOrBlank()) {
                         protocolEngine.processPayload("CDN", url, body)
+                        saveRoomHistoryCache(room, protocolEngine.getRecentResults(room))
                     }
                 }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun saveRoomHistoryCache(room: ColourRoom, history: List<ColourDraw>) {
+        if (history.isEmpty()) return
+        try {
+            val file = File(application.filesDir, "colour_cache_${room.roomCode}.json")
+            file.writeText(gson.toJson(history.take(250)), Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadRoomHistoryCache(room: ColourRoom) {
+        try {
+            val file = File(application.filesDir, "colour_cache_${room.roomCode}.json")
+            if (!file.exists()) return
+            val type = object : TypeToken<List<ColourDraw>>() {}.type
+            val cached: List<ColourDraw> = gson.fromJson(file.readText(Charsets.UTF_8), type) ?: return
+            if (cached.isNotEmpty()) {
+                protocolEngine.updateRoomHistory(room, cached)
             }
         } catch (_: Exception) {
         }
