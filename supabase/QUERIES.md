@@ -1,0 +1,287 @@
+# WinGo cloud collector · SQL guide
+
+Open your project in Supabase → SQL Editor. Run one block at a time. **For an active collector, start with query 1.** Queries 1–10 only read data. The final section changes the collector.
+
+## 1. Check all four rooms
+
+Run twice about six minutes apart. Each room should have a recent successful check, a blank error and an advancing latest period. A successful request can return an old page. Compare the latest IDs as well as the timestamps.
+
+```sql
+WITH rooms(room) AS (VALUES ('30S'), ('1M'), ('3M'), ('5M')),
+summary AS (
+    SELECT room, count(*) AS rounds, max(period_id) AS latest_period,
+           max(collected_at) AS last_new_row
+    FROM wingo.results GROUP BY room
+)
+SELECT rooms.room, coalesce(s.rounds, 0) AS rounds, s.latest_period,
+       s.last_new_row, h.checked_at, h.last_success, h.error
+FROM rooms
+LEFT JOIN summary s USING (room)
+LEFT JOIN wingo.health h USING (room);
+```
+
+## 2. Inspect collection errors
+
+```sql
+SELECT * FROM wingo.health ORDER BY room;
+```
+
+An HTTP error indicates a failed feed request. A validation error means the collector rejected that room’s batch. Check the affected room again after the next scheduled run.
+
+## 3. Verify the schedule
+
+Expect one active job with a two-minute interval.
+
+```sql
+SELECT jobid, jobname, schedule, active
+FROM cron.job WHERE jobname = 'wingo-public-results';
+```
+
+## 4. Review the last 20 job runs
+
+A job can finish successfully even when one room fails. Check query 2 for room errors.
+
+```sql
+SELECT status, start_time, end_time, return_message
+FROM cron.job_run_details
+WHERE jobid IN (
+    SELECT jobid FROM cron.job WHERE jobname = 'wingo-public-results'
+)
+ORDER BY start_time DESC LIMIT 20;
+```
+
+## 5. View the latest 100 arrivals
+
+```sql
+SELECT period_id, room, digit, size, collected_at
+FROM wingo.results
+ORDER BY collected_at DESC, period_id DESC LIMIT 100;
+```
+
+## 6. Inspect one room
+
+Replace 30S with 1M, 3M or 5M as needed.
+
+```sql
+SELECT * FROM wingo.results WHERE room = '30S'
+ORDER BY period_id DESC LIMIT 100;
+```
+
+## 7. Find gaps before testing predictions
+
+Each period contains a date, room code and four-digit sequence. This query finds internal gaps within a room and date. It cannot detect missing days or records outside the observed range. Split sequences at gaps and date boundaries before testing.
+
+```sql
+WITH ordered AS (
+    SELECT room, left(period_id, 8) AS draw_date,
+           right(period_id, 4)::int AS seq,
+           lag(right(period_id, 4)::int) OVER (
+               PARTITION BY room, left(period_id, 8) ORDER BY period_id
+           ) AS prev
+    FROM wingo.results
+)
+SELECT room, draw_date, prev + 1 AS first_missing, seq - 1 AS last_missing,
+       seq - prev - 1 AS missing_count
+FROM ordered WHERE seq > prev + 1
+ORDER BY draw_date DESC, room, seq;
+```
+
+## 8. Check Big/Small distribution
+
+These are observed frequencies. Accuracy requires forecasts recorded before the results.
+
+```sql
+SELECT room, count(*) AS total,
+       count(*) FILTER (WHERE size = 'BIG') AS big_count,
+       count(*) FILTER (WHERE size = 'SMALL') AS small_count,
+       round(100 * avg((size = 'BIG')::int), 2) AS big_pct,
+       round(100 * avg((size = 'SMALL')::int), 2) AS small_pct
+FROM wingo.results GROUP BY room ORDER BY room;
+```
+
+## 9. Compare simple next-round baselines
+
+This counts only consecutive pairs. For each room, compare predicting the previous size with predicting the opposite. A small advantage in this table needs confirmation on fresh data.
+
+```sql
+WITH pairs AS (
+    SELECT room, size, right(period_id, 4)::int AS seq,
+           lag(size) OVER w AS prev_size,
+           lag(right(period_id, 4)::int) OVER w AS prev_seq
+    FROM wingo.results
+    WINDOW w AS (PARTITION BY room, left(period_id, 8) ORDER BY period_id)
+)
+SELECT room, count(*) AS eligible_pairs,
+       round(100 * avg((size = prev_size)::int), 2) AS repeat_pct,
+       round(100 * avg((size <> prev_size)::int), 2) AS reverse_pct
+FROM pairs WHERE seq = prev_seq + 1 GROUP BY room ORDER BY room;
+```
+
+## 10. Export for analysis
+
+Run the query and download the results as CSV. Save as **wingo_history.csv**. Keep period_id as text to preserve all 17 digits. Use the original CSV for analysis. The collection timestamp records when the database received each row.
+
+```sql
+SELECT period_id, room, digit, size, collected_at
+FROM wingo.results ORDER BY room, period_id;
+```
+
+Compare the exported row count with query 1. If the editor limits the results, export one room and date at a time. Replace the example date with one present in your period IDs.
+
+```sql
+SELECT period_id, room, digit, size, collected_at
+FROM wingo.results
+WHERE room = '30S' AND left(period_id, 8) = '20261230'
+ORDER BY period_id;
+```
+
+## Scheduled research
+
+The [workflow](../.github/workflows/wingo-research.yml) runs at 00:17, 06:17, 12:17 and 18:17 UTC. GitHub can delay scheduled runs or disable them after 60 days of inactivity in a public repo. See [GitHub scheduling](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+
+### One-time setup
+
+1. Publish only the `research/` directory, `.github/workflows/wingo-research.yml`, `supabase/research.sql` and this guide to the default branch. The Android workflow normally releases on a push to master. Include `[skip ci]` in the final research-only push commit message to [skip that push run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs). Keep Android development separate.
+2. In the same Supabase project as the collector, run [research.sql](research.sql) **once** in SQL Editor. Save the generated worker password privately. The script creates a restricted login and two views. It leaves the existing schedule in place.
+3. In Supabase, open **Connect → Session pooler**. Copy the [pooler host and project reference](https://supabase.com/docs/guides/database/connecting-to-postgres). Use the worker login below and the generated password. Replace all three uppercase placeholders. Never paste the real connection string in this document, chat, source code or Actions variables.
+
+   ```text
+   postgresql://wingo_research.PROJECT_REF:WORKER_PASSWORD@POOLER_HOST:5432/postgres
+   ```
+
+4. In GitHub **Settings → Secrets and variables → Actions → Secrets**, create a repository secret named `WINGO_DATABASE_URL` containing that connection string. Use the **Variables** tab to create `WINGO_RESEARCH_ENABLED` with the value `true`. Keep the password out of Variables.
+5. Open **Actions → WinGo research → Run workflow** on the default branch. Check for a successful run, then run the query below. A skipped job usually means the enable variable is missing or the wrong branch was selected.
+
+### Read the latest reports
+
+```sql
+select created_at, run_id, revision, latest_periods, report
+from wingo.research_runs
+order by created_at desc limit 5;
+```
+
+Compare latest_periods with query 1 to spot stale feeds. Each run evaluates up to 30 UTC calendar days including today, independently per room. WAIT is expected until at least 2,000 eligible rounds and sufficient evidence exist. The report describes a historical simulation. A snapshot target is unsuitable for live use. The worker stores reports only. It does not publish predictions to Android.
+
+Set `WINGO_RESEARCH_ENABLED` to `false` to pause future jobs. This leaves Supabase collection running. To revoke the worker login, run the following as administrator.
+
+```sql
+alter role wingo_research nologin;
+```
+
+## Collector controls
+
+### Run once manually
+
+This requests all four feeds and inserts new results. Check query 1 afterward.
+
+```sql
+SELECT wingo.collect();
+```
+
+### Stop the schedule and keep stored results
+
+```sql
+SELECT cron.unschedule('wingo-public-results');
+```
+
+### Restart the two-minute schedule
+
+Run as the original job owner and verify with query 3.
+
+```sql
+SELECT cron.schedule('wingo-public-results', '*/2 * * * *', 'SELECT wingo.collect()');
+```
+
+### Full setup for a new project
+
+The original script is [wingo.sql](wingo.sql). The copy below creates the schema, functions, job and initial collection. Running it again replaces the functions and schedule. Use the read-only checks above for routine monitoring.
+
+```sql
+-- Run once in a dedicated Supabase project. Re-running replaces the named job.
+begin;
+create extension if not exists pg_cron;
+create extension if not exists http with schema extensions;
+create schema if not exists wingo;
+revoke all on schema wingo from public, anon, authenticated;
+
+create table if not exists wingo.results (
+    period_id text primary key,
+    room text not null,
+    digit smallint not null check (digit between 0 and 9),
+    size text generated always as (case when digit >= 5 then 'BIG' else 'SMALL' end) stored,
+    collected_at timestamptz not null default clock_timestamp()
+);
+create table if not exists wingo.health (
+    room text primary key,
+    checked_at timestamptz not null,
+    last_success timestamptz,
+    error text
+);
+
+create or replace function wingo.ingest(room_name text, payload jsonb)
+returns void language plpgsql as $$
+declare
+    prefix text := case room_name when '30S' then '10005' when '1M' then '10001'
+                  when '3M' then '10002' when '5M' then '10003' end;
+    entry jsonb;
+    period text;
+    value smallint;
+    expected text;
+begin
+    if prefix is null or coalesce(jsonb_array_length(payload #> '{data,list}'), 0) = 0 then
+        raise exception 'Unknown room or empty history';
+    end if;
+    for entry in select jsonb_array_elements(payload #> '{data,list}') loop
+        period := entry->>'issueNumber';
+        if coalesce(period,'') !~ ('^[0-9]{8}' || prefix || '[0-9]{4}$')
+           or coalesce(entry->>'number','') !~ '^[0-9]$' then
+            raise exception 'Invalid period or digit';
+        end if;
+        value := (entry->>'number')::smallint;
+        expected := case when value % 2 = 0 then 'red' else 'green' end
+                 || case when value in (0,5) then ',violet' else '' end;
+        if replace(lower(entry->>'color'),' ','') is distinct from expected then
+            raise exception 'Colour mismatch for %', period;
+        end if;
+        insert into wingo.results(period_id,room,digit) values(period,room_name,value)
+            on conflict (period_id) do nothing;
+        if not found and exists (select 1 from wingo.results where period_id=period and digit<>value) then
+            raise exception 'Conflicting result for %', period;
+        end if;
+    end loop;
+end;
+$$;
+
+create or replace function wingo.collect()
+returns void language plpgsql as $$
+declare
+    target text;
+    response record;
+begin
+    if not pg_try_advisory_xact_lock(87340021) then return; end if;
+    foreach target in array array['30S','1M','3M','5M'] loop
+        begin
+            select status, content into response from extensions.http_get(
+                'https://draw.ar-lottery06.com/WinGo/WinGo_' || target ||
+                '/GetHistoryIssuePage.json?_t=' || floor(extract(epoch from clock_timestamp())*1000)::text
+            );
+            if response.status is distinct from 200 then
+                raise exception 'HTTP %', response.status;
+            end if;
+            perform wingo.ingest(target,response.content::jsonb);
+            insert into wingo.health values(target,now(),now(),null)
+                on conflict (room) do update set checked_at=now(),last_success=now(),error=null;
+        exception when others then
+            insert into wingo.health values(target,now(),null,sqlerrm)
+                on conflict (room) do update set checked_at=now(),error=sqlerrm;
+        end;
+    end loop;
+end;
+$$;
+
+select cron.schedule('wingo-public-results','*/2 * * * *','select wingo.collect()');
+commit;
+select wingo.collect();
+select h.*, count(r.period_id) as rounds, max(r.period_id) as latest
+from wingo.health h left join wingo.results r using(room) group by h.room;
+```
