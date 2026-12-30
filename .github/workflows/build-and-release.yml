@@ -5,6 +5,12 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - 'research/**'
+      - 'supabase/research.sql'
+      - 'supabase/QUERIES.md'
+      - '.github/workflows/wingo-research.yml'
+      - '.github/workflows/build-and-release.yml'
     tags:
       - 'v*'
   pull_request:

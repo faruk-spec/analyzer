@@ -141,7 +141,7 @@ The [workflow](../.github/workflows/wingo-research.yml) runs at 00:17, 06:17, 12
 
 ### One-time setup
 
-1. Publish only the `research/` directory, `.github/workflows/wingo-research.yml`, `supabase/research.sql` and this guide to the default branch. The Android workflow normally releases on a push to master. Include `[skip ci]` in the final research-only push commit message to [skip that push run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs). Keep Android development separate.
+1. The research workflow must be on the default branch. The Android release workflow ignores pushes limited to the research files, this guide and the two workflow files. Keep Android development separate.
 2. In the same Supabase project as the collector, run [research.sql](research.sql) **once** in SQL Editor. Save the generated worker password privately. The script creates a restricted login and two views. It leaves the existing schedule in place.
 3. In Supabase, open **Connect → Session pooler**. Copy the [pooler host and project reference](https://supabase.com/docs/guides/database/connecting-to-postgres). Use the worker login below and the generated password. Replace all three uppercase placeholders. Never paste the real connection string in this document, chat, source code or Actions variables.
 
