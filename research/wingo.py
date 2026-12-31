@@ -161,6 +161,9 @@ def analyze(room, records, *, forward=None):
             for _, name, candidate, scaler in fitted
         })
     yield f"Selected {winner} calls={len(hits)}/{len(test)} coverage={use.mean():.1%}"
+    if forward is not None:
+        yield (f"Approval requires {MIN_CALLS} calls, accuracy > 50%, "
+               f"p < {.05 / len(ROOMS):.4f}, lower Brier and wins against all baselines")
     if not len(hits):
         yield "WAIT | No qualifying test forecasts"
         return
@@ -170,13 +173,24 @@ def analyze(room, records, *, forward=None):
     last = x[c:, WINDOW - 1 if forward is not None else 2 * WINDOW - 1]
     baselines = {"training majority": np.full(len(test), y[:a].mean() >= .5),
                  "repeat": last, "reverse": 1 - last}
-    passed = len(hits) >= MIN_CALLS and hits.mean() > .5 and result.pvalue < .05 / len(ROOMS)
-    passed &= brier(p, test) < min(.25, brier(y[:a].mean(), test))
+    score = brier(p, test)
+    limit = min(.25, brier(y[:a].mean(), test))
+    checks = {
+        "call count": len(hits) >= MIN_CALLS,
+        "accuracy": hits.mean() > .5,
+        "significance": result.pvalue < .05 / len(ROOMS),
+        "Brier": score < limit,
+    }
+    if forward is not None:
+        yield f"Selected test Brier={score:.6f} required < {limit:.6f}, accuracy p={result.pvalue:.6g}"
     for label, pred in baselines.items():
         base = pred[use] == test[use]
         yield f"On called rounds {label}={base.mean():.1%}"
-        passed &= beats(hits, base)
-    if not passed:
+        checks[f"beat {label}"] = beats(hits, base)
+    failures = [name for name, ok in checks.items() if not ok]
+    if forward is not None:
+        yield "Failed checks: " + (", ".join(failures) or "none")
+    if failures:
         yield "WAIT | Insufficient evidence against baselines"
         return
     if forward is not None:

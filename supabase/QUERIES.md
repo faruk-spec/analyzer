@@ -1,5 +1,35 @@
 # WinGo cloud collector · SQL guide
 
+## Phase 6 · Read-only forward diagnostics
+
+Run [research/diagnostics.sql](../research/diagnostics.sql) in the SQL Editor after Phase 5.
+It reads seven days of stored probabilities, including WAIT. No installation or scheduler change is needed.
+To inspect individual rounds, replace the final SELECT and UNION with
+`select * from shadow order by logged_at desc, model limit 150;`.
+
+- **threshold** includes predictions at or above each confidence percentage. A tie predicts BIG.
+  Coverage divides qualifying rounds by resolved predictions for that room and model.
+  Streaks count consecutive qualifying predictions within each group, skipping other rounds.
+- **agreement** counts models predicting the same side, including the model itself.
+  A value of 1 means dissent, 2 means majority and 3 means unanimous.
+- **calibration** groups confidence into five percentage point bands by lower bound.
+  The final band includes 100%. Compare mean confidence with observed accuracy.
+- **WAIT** counts all logged waits by reason, including pending ones. Model metrics exclude
+  pending and excluded outcomes. A blank accuracy means no qualifying results.
+
+These are exploratory comparisons across model uploads. Repeat and reverse use the same
+qualifying rounds. Fix a threshold before evaluating a later, independent time window.
+To isolate one upload, filter the logs CTE by run_id.
+
+After the updated worker runs, inspect the size-only model checks separately from
+the historical simulation. Older reports lack this section.
+
+```sql
+select run_id, created_at, substring(report from position('Forward approval [' in report)) as checks
+from wingo.research_runs where position('Forward approval [' in report) > 0
+order by created_at desc limit 1;
+```
+
 Open your project in Supabase → SQL Editor. Run one block at a time. **For an active collector, start with query 1.** Queries 1–10 only read data. The final section changes the collector.
 
 ## 1. Check all four rooms

@@ -34,6 +34,17 @@ class CloudTests(unittest.TestCase):
         self.assertIsNone(params[2].obj["1M"])
         self.assertEqual(params[3].count("WAIT"), 4)
 
+    def test_forward_report_is_separate(self):
+        conn = self.connection([("20261230100050001", "30S", 8, "BIG")])
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (True,)
+        evaluate(conn, "1-1", "revision")
+        report = conn.execute.call_args.args[1][3]
+        self.assertIn("Forward approval [30S]", report)
+        self.assertIn("WAIT | Need 2000 more eligible rounds", report)
+        self.assertIn("Approved: False", report)
+        self.assertEqual(cursor.executemany.call_args.args[1][0][-1].obj, {})
+
     def test_reject_bad_snapshot(self):
         for rows in ([], [("20261230100050001", "30S", 8, "SMALL")]):
             conn = self.connection(rows)

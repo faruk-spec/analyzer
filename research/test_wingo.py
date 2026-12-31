@@ -57,6 +57,7 @@ class ResearchTests(unittest.TestCase):
         data = records([1, 2, 6, 8] * 600)
         output = list(analyze("30S", data, forward=bundle))
         self.assertTrue(bundle["approved"])
+        self.assertIn("Failed checks: none", output)
         self.assertTrue(output[-1].startswith("SMALL"))
         self.assertEqual(len(bundle["probabilities"]), 3)
         for values in bundle["probabilities"].values():
@@ -66,6 +67,16 @@ class ResearchTests(unittest.TestCase):
         empty = {}
         list(analyze("1M", {}, forward=empty))
         self.assertEqual(empty, {})
+
+    def test_forward_rejection(self):
+        rng = random.Random(102)
+        bundle = {}
+        lines = list(analyze("30S", records([rng.randrange(10) for _ in range(2500)]),
+                             forward=bundle))
+        self.assertFalse(bundle["approved"])
+        self.assertTrue(lines[-1].startswith("WAIT"))
+        self.assertTrue(any(line.startswith("Failed checks: ") for line in lines)
+                        or lines[-1] == "WAIT | No qualifying test forecasts")
 
 
 if __name__ == "__main__":

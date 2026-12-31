@@ -53,8 +53,12 @@ def evaluate(conn, run_id, revision):
             if not records:
                 continue
             bundle = {}
-            for _ in analyze(room, records, forward=bundle):
-                pass
+            # Preserve the size-only evaluation after the lookup bundle expires.
+            # Exclude snapshot lines so historical scoring still sees one series.
+            lines = [line for line in analyze(room, records, forward=bundle)
+                     if " | Snapshot target=" not in line]
+            report += f"\n\nForward approval [{room}]\n" + "\n".join(lines)
+            report += f"\nApproved: {bundle.get('approved', False)}"
             uploads.append((run_id, room, latest[room], Jsonb(bundle)))
     with conn.transaction():
         conn.execute(
