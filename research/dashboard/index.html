@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WinGo • Research dashboard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#162437;font:14px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1160px,94%);margin:auto}header{background:#122238;color:white}header>div,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header>div{padding:16px 0}strong{font-size:18px;letter-spacing:-.5px}header span{color:#afc4d8}header b{color:#5ee2be}button,select{font:inherit;cursor:pointer;border:1px solid #d5dce4;background:white;border-radius:8px;color:inherit;padding:7px 12px}
+header button{background:#203953;border-color:#40556b}main{padding:26px 0 50px}h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:-1px}h2{font-size:17px;letter-spacing:-.35px}p,small,summary{color:#53647a}small{font-size:12px}
+#rooms,.grid,.stats{display:grid;gap:14px;margin:18px 0;grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1.65fr 1fr}.stats{grid-template-columns:repeat(3,1fr);gap:8px}
+article,#rooms button{min-width:0;background:white;border:1px solid #dde3eb;border-radius:14px;padding:19px;box-shadow:0 2px 4px #12223805;text-align:left}
+#rooms button[aria-pressed=true]{border-color:#008575;box-shadow:inset 0 0 0 1px #008575;background:#f4fffc}
+#rooms button:hover{border-color:#008575}.bar{display:block;height:6px;border-radius:5px;background:#dfe8ec;margin:14px 0 7px;overflow:hidden}.bar i{display:block;background:#009482;height:100%}
+.tag{border-radius:6px;background:#dff5eb;color:#06634e;font-size:12px;padding:3px 8px;font-weight:600}.warn{background:#fff0d4;color:#8c4e05}
+.stat{font-weight:650;font-size:23px;letter-spacing:-.7px}#chart{height:170px;display:flex;gap:6px;align-items:flex-end;position:relative;margin:24px 0 30px;border-bottom:1px solid #c6d3df;background:linear-gradient(#e5eaf0 1px,transparent 1px) 0 0/100% 25%}
+#chart:before{content:"50%";position:absolute;top:50%;left:0;right:0;border-top:1px dashed #687a91;font-size:11px;color:#53647a;z-index:1;pointer-events:none}
+.col{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;position:relative}.col i{width:min(65%,54px);background:#168b81;border-radius:5px 5px 0 0}.col b,.col small{position:absolute;font-size:12px;white-space:nowrap}.col small{bottom:-22px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;margin-top:12px}th,td{padding:10px 8px;border-bottom:1px solid #edf0f4}th{font-size:12px;color:#53647a;font-weight:600}td:first-child,th:first-child{text-align:left}tr:last-child td{border:0}summary{cursor:pointer;margin-top:12px}pre{white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere}#official p{margin:8px 0}#official h2{margin-bottom:12px}#message{color:#975900}#controls{margin-top:26px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}#rooms{grid-template-columns:repeat(2,1fr)}.col b{font-size:10px}}
+@media(max-width:520px){article,#rooms button{padding:12px}#rooms{gap:8px}.stat{font-size:19px}h1{font-size:23px}.tag{padding:2px 5px}.col b{display:none}.row,.line{gap:6px}}
+</style><script src="/app.js" defer></script></head>
+<body><header><div><strong><b>◈</b> WinGo &nbsp; <span>Research</span></strong><div class="row"><span id="stamp" role="status">Loading…</span><button id="refresh">↻ Refresh</button></div></div></header>
+<main><div class="row"><h1>Room overview</h1><p>Training progress · 2,000 eligible rounds</p></div>
+<p id="message" role="alert"></p><div id="rooms"></div>
+<section id="detail" hidden>
+<div class="row" id="controls"><h2 id="title"></h2><label>Shadow model &nbsp;<select id="model"></select></label></div>
+<div class="grid"><article><h2>Shadow accuracy</h2><p>Hourly results · last 24 hours · IST</p><div id="chart"></div><small id="caption"></small></article>
+<article id="official"></article></div>
+<article><div class="row"><h2>Confidence thresholds</h2><small>Last 7 days · all model uploads</small></div><div id="threshold"></div><p>Streaks count consecutive qualifying predictions. Coverage uses resolved model rounds.</p></article>
+<div class="grid"><article><h2>Model agreement</h2><div id="agreement"></div></article><article><h2>WAIT reasons</h2><div id="wait"></div></article></div>
+<article><h2>Confidence calibration</h2><div id="calibration"></div></article>
+</section></main></body></html>
