@@ -32,7 +32,20 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(params[:2], ("1-1", "revision"))
         self.assertEqual(params[2].obj["30S"], "20261230100050001")
         self.assertIsNone(params[2].obj["1M"])
-        self.assertEqual(params[3].count("WAIT"), 4)
+        self.assertEqual(params[3].count("WAIT"), 2)
+
+    def test_collection_only_rooms_excluded(self):
+        conn = self.connection([("20261230100010001", "1M", 2, "SMALL"),
+                                ("20261230100020001", "3M", 3, "SMALL"),
+                                ("20261230100030001", "5M", 7, "BIG")])
+        evaluate(conn, "1-2", "revision")
+        query = conn.cursor.return_value.__enter__.return_value.execute.call_args.args
+        self.assertEqual(query[1], (["30S", "1M"],))
+        _, _, latest, report = conn.execute.call_args.args[1]
+        self.assertEqual(latest.obj, {"30S": None, "1M": "20261230100010001"})
+        self.assertIn("30S/1M pairs=", report)
+        self.assertNotIn("3M", report)
+        self.assertNotIn("5M", report)
 
     def test_reject_bad_snapshot(self):
         for rows in ([], [("20261230100050001", "30S", 8, "SMALL")]):

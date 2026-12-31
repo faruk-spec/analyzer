@@ -154,6 +154,8 @@ The [workflow](../.github/workflows/wingo-research.yml) runs at 00:17, 06:17, 12
 
 ### Read the latest reports
 
+Research currently covers 30S and 1M only. Collection continues for all four rooms. Use query 1 to check 3M and 5M history. To resume either room later, add its name to `ACTIVE_ROOMS` in `research/wingo.py` and update the room expectations in `research/test_cloud.py`. No collector changes or history reset are needed.
+
 ```sql
 select created_at, run_id, revision, latest_periods, report
 from wingo.research_runs
