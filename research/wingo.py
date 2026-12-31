@@ -114,8 +114,12 @@ def beats(hits, baseline):
     return wins > losses and binomtest(wins, wins + losses, .5, alternative="greater").pvalue < .05 / len(ROOMS)
 
 
-def analyze(room, records):
+def analyze(room, records, *, forward=None):
     x, y, tail, repeats = examples(records)
+    if forward is not None and len(y):
+        # The live lookup is a separate model family. Its entire input is
+        # recoverable from 12 bits, in oldest-to-newest order.
+        x = x[:, WINDOW:]
     n = len(y)
     yield f"\n{room} rounds={len(records)} eligible={n} pairs={len(repeats)}"
     if repeats:
@@ -147,6 +151,15 @@ def analyze(room, records):
     p = cal.predict_proba(logits(model, x[c:]))[:, 1]
     use = (p >= .55) | (p <= .45)
     hits = (p[use] >= .5) == test[use]
+    if forward is not None:
+        patterns = np.asarray([
+            features([5 * int(bit) for bit in format(i, "012b")])[WINDOW:]
+            for i in range(1 << WINDOW)
+        ])
+        forward.update(winner=winner, approved=False, probabilities={
+            name: scaler.predict_proba(logits(candidate, patterns))[:, 1].tolist()
+            for _, name, candidate, scaler in fitted
+        })
     yield f"Selected {winner} calls={len(hits)}/{len(test)} coverage={use.mean():.1%}"
     if not len(hits):
         yield "WAIT | No qualifying test forecasts"
@@ -154,7 +167,7 @@ def analyze(room, records):
     result = binomtest(int(hits.sum()), len(hits), .5)
     lo, hi = result.proportion_ci(method="wilson")
     yield f"Call accuracy={hits.mean():.1%} ({hits.sum()}/{len(hits)}) approximate 95% interval={lo:.1%} to {hi:.1%}"
-    last = x[c:, 2 * WINDOW - 1]
+    last = x[c:, WINDOW - 1 if forward is not None else 2 * WINDOW - 1]
     baselines = {"training majority": np.full(len(test), y[:a].mean() >= .5),
                  "repeat": last, "reverse": 1 - last}
     passed = len(hits) >= MIN_CALLS and hits.mean() > .5 and result.pvalue < .05 / len(ROOMS)
@@ -166,11 +179,16 @@ def analyze(room, records):
     if not passed:
         yield "WAIT | Insufficient evidence against baselines"
         return
+    if forward is not None:
+        forward["approved"] = True
     latest = max(records)
     if len(tail) < WINDOW or int(latest[-4:]) == 86400 // ROOMS[room][1]:
         yield "WAIT | Need a complete same-day window"
         return
-    next_p = cal.predict_proba(logits(model, np.asarray([features(tail)])))[0, 1]
+    row = features(tail)
+    if forward is not None:
+        row = row[WINDOW:]
+    next_p = cal.predict_proba(logits(model, np.asarray([row])))[0, 1]
     call = "BIG" if next_p >= .55 else "SMALL" if next_p <= .45 else "WAIT"
     yield f"{call} | Snapshot target={int(latest)+1} estimated BIG probability={next_p:.1%}"
 

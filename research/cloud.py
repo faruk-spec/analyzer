@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import psycopg
 from psycopg.types.json import Jsonb
 
-from wingo import load, render
+from wingo import analyze, load, render
 
 # Public trust anchor documented by Supabase for shared poolers.
 # https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
@@ -44,10 +44,30 @@ def evaluate(conn, run_id, revision):
         raise ValueError("Empty snapshot")
     latest = {room: max(rows, default=None) for room, rows in rooms.items()}
     report = render(rooms)
-    conn.execute(
-        "insert into wingo_reports.submissions (run_id, revision, latest_periods, report) "
-        "values (%s, %s, %s, %s)", (run_id, revision, Jsonb(latest), report)
-    )
+    with conn.cursor() as cursor:
+        cursor.execute("select to_regclass('wingo_reports.model_upload') is not null")
+        enabled = cursor.fetchone()[0] is True
+    uploads = []
+    if enabled:
+        for room, records in rooms.items():
+            if not records:
+                continue
+            bundle = {}
+            for _ in analyze(room, records, forward=bundle):
+                pass
+            uploads.append((run_id, room, latest[room], Jsonb(bundle)))
+    with conn.transaction():
+        conn.execute(
+            "insert into wingo_reports.submissions (run_id, revision, latest_periods, report) "
+            "values (%s, %s, %s, %s)", (run_id, revision, Jsonb(latest), report)
+        )
+        if uploads:
+            with conn.cursor() as cursor:
+                cursor.executemany(
+                    "insert into wingo_reports.model_upload (run_id,room,through_period,bundle) "
+                    "values (%s,%s,%s,%s)", uploads)
+    if uploads:
+        print("Forward model snapshots saved. Rooms below threshold stay on WAIT.")
 
 
 def main():

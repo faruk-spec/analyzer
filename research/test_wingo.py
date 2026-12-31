@@ -52,6 +52,21 @@ class ResearchTests(unittest.TestCase):
                  "1M": {f"2026123010001{i:04}": 1 if i % 2 else 7 for i in range(1, 101)}}
         self.assertIn("phi=+1.000", list(correlations(rooms))[-1])
 
+    def test_forward_lookup(self):
+        bundle = {}
+        data = records([1, 2, 6, 8] * 600)
+        output = list(analyze("30S", data, forward=bundle))
+        self.assertTrue(bundle["approved"])
+        self.assertTrue(output[-1].startswith("SMALL"))
+        self.assertEqual(len(bundle["probabilities"]), 3)
+        for values in bundle["probabilities"].values():
+            self.assertEqual(len(values), 4096)
+            self.assertLess(values[int("001100110011", 2)], .45)
+            self.assertGreater(values[int("110011001100", 2)], .55)
+        empty = {}
+        list(analyze("1M", {}, forward=empty))
+        self.assertEqual(empty, {})
+
 
 if __name__ == "__main__":
     unittest.main()

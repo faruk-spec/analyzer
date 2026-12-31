@@ -30,7 +30,7 @@ An HTTP error indicates a failed feed request. A validation error means the coll
 
 ## 3. Verify the schedule
 
-Expect one active job with a two-minute interval.
+Expect one active job. The original schedule runs every two minutes. Phase 5 uses a ten-second interval.
 
 ```sql
 SELECT jobid, jobname, schedule, active
@@ -227,6 +227,44 @@ SELECT r.room, coalesce(p.rounds,0) AS rounds_30d, coalesce(p.eligible,0) AS eli
        round(100.0*s.hits/nullif(s.scored,0),2) AS estimated_forward_pct
 FROM rooms r LEFT JOIN progress p USING (room) LEFT JOIN scores s USING (room)
 ORDER BY r.seconds;
+```
+
+## Phase 5 forward testing
+
+Open [forward.sql](../research/forward.sql) and run the whole file in Supabase SQL Editor as the original job owner. This assumes the collector and research login already exist. Do not rerun either initial setup. The transaction replaces the two-minute schedule with a [ten-second cron job](https://supabase.com/docs/guides/cron/quickstart) under the same name. If setup fails, roll back the transaction and check query 3.
+
+The job requests only rooms missing the last scheduled result. This can generate 8,640 job runs per day, about 5,088 feed requests per day plus retries, and extra database storage. Monitor database size, cron history, feed errors and plan usage. The existing collector controls below can restore the two-minute schedule without deleting the data.
+
+After one minute run queries 2 and 3. A health entry named forward means the prediction step failed. An awaiting status indicates that the newest result was missing. Refresh after a few ticks. A 5M room may need a full round. The six-hour GitHub workflow automatically detects the new upload view on its next run. The SQL job logs WAIT until models arrive.
+
+### Review live decisions
+
+```sql
+select * from wingo.forward_summary order by room;
+```
+
+The summary covers seven days. Call percentage measures BIG or SMALL among logged decisions. Hit percentage excludes WAIT, pending and excluded calls. A blank percentage means no eligible denominator. Unlogged counts collected results without a forecast since that room's first log in this window. Pending includes unresolved WAIT rows. Missing feed results cannot be counted by this summary.
+
+```sql
+select room, target, logged_at, scheduled_end, run_id, winner,
+       decision, reason, actual, outcome
+from wingo.forward_scores order by logged_at desc limit 50;
+```
+
+### Compare the models
+
+```sql
+select * from wingo.forward_comparison order by room, brier;
+```
+
+The forward models use the last 12 sizes in chronological order. GitHub calculates calibrated probabilities for all 4,096 possible patterns and all three models. The original digit-based research report stays separate. A forecast requires a complete same-day window, a snapshot less than 12 hours old, the historical evidence checks and a probability outside the 45–55% middle band. Snapshots are retained for two days. The ledger keeps each model's probabilities.
+
+The comparison forces a side at 50% even for WAIT and compares against repeat and reverse on the same resolved rounds. It measures experimental model behavior separately from the actual decisions. Timing assumes a UTC midnight start. The job records only the current target with more than five seconds remaining and never backfills calls. The log timestamp records insertion, not commit or verified public release time. Network delays, scheduling and feed errors may cause missed opportunities. No calls are sent to Android.
+
+### Resume forward testing after a pause
+
+```sql
+select cron.schedule('wingo-public-results','10 seconds','select wingo.forward_tick()');
 ```
 
 ## Collector controls
