@@ -1,10 +1,24 @@
 import unittest
+import ssl
+import hashlib
 from unittest.mock import MagicMock
 
-from cloud import evaluate
+from cloud import SUPABASE_CA, connection_error, evaluate
 
 
 class CloudTests(unittest.TestCase):
+    def test_public_pooler_root(self):
+        ctx = ssl.create_default_context(cafile=str(SUPABASE_CA))
+        roots = ctx.get_ca_certs(binary_form=True)
+        self.assertEqual(len(roots), 1)
+        self.assertEqual(hashlib.sha256(roots[0]).hexdigest(),
+                         "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa")
+
+    def test_safe_diagnostics(self):
+        for reason in ("certificate verify failed", "password authentication failed",
+                       "tenant or user not found", "timeout", "unknown"):
+            self.assertNotIn("sensitive", connection_error(Exception(reason + " sensitive")))
+
     def connection(self, rows):
         conn = MagicMock()
         conn.cursor.return_value.__enter__.return_value.__iter__.return_value = rows

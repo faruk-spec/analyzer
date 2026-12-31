@@ -10,6 +10,24 @@ from psycopg.types.json import Jsonb
 
 from wingo import load, render
 
+# Public trust anchor documented by Supabase for shared poolers.
+# https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
+SUPABASE_CA = Path(__file__).resolve().with_name("prod-ca-2021.crt")
+
+
+def connection_error(exc):
+    # Never print the exception itself. It can contain connection details.
+    message = str(exc).lower()
+    if "certificate" in message or "ssl error" in message:
+        return "TLS verification failed. Check the pooler hostname and Supabase CA."
+    if "password authentication" in message or "invalid credentials" in message:
+        return "Worker authentication failed. Check the generated research password."
+    if "tenant or user not found" in message:
+        return "Unknown pooler tenant or user. Check the worker role, project reference and region."
+    if "timeout" in message or "timed out" in message:
+        return "Database timeout. Check pooler availability and network restrictions."
+    return "Database connection failed. Check pooler host, login and network access."
+
 
 def evaluate(conn, run_id, revision):
     # One consistent query. Release the connection transaction before fitting.
@@ -38,11 +56,11 @@ def main():
         sys.exit("Add WINGO_DATABASE_URL in GitHub Actions secrets.")
     try:
         with psycopg.connect(dsn, autocommit=True, connect_timeout=20,
-                             sslmode="verify-full", sslrootcert="system") as conn:
+                             sslmode="verify-full", sslrootcert=str(SUPABASE_CA)) as conn:
             evaluate(conn, os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"],
                      os.environ["GITHUB_SHA"])
-    except psycopg.OperationalError:
-        sys.exit("Database connection failed. Check pooler host, login, TLS and network access.")
+    except psycopg.OperationalError as exc:
+        sys.exit(connection_error(exc))
     except psycopg.Error:
         sys.exit("Database query failed. Check research.sql setup and grants.")
     except (ValueError, csv.Error):
