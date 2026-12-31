@@ -168,6 +168,67 @@ Set `WINGO_RESEARCH_ENABLED` to `false` to pause future jobs. This leaves Supaba
 alter role wingo_research nologin;
 ```
 
+### Check training progress and time-filtered calls
+
+Run this read-only query in Supabase SQL Editor. It calculates current eligibility from 30 UTC calendar days, using the same 12 consecutive prior periods as the engine. Zero remaining means the next scheduled run has enough rows to try training. A model can still return WAIT.
+
+The score uses all stored reports. It counts only the first BIG or SMALL snapshot per target, requires the next period after the stored snapshot and ignores WAIT. It excludes reports outside the target interval, within five seconds of its estimated end, or saved after the result arrived. Unmatched calls have no result yet. A blank percentage means zero scored calls.
+
+Timing assumes period 0001 starts at UTC midnight and uses the database insert timestamp. The five-second margin is a research choice. The feed does not supply a verified publication timestamp, so these estimates cannot prove a forecast preceded publication. A six-hour schedule provides at most four scheduled opportunities per room each day.
+
+```sql
+WITH rooms(room, code, seconds) AS (
+    VALUES ('30S','10005',30), ('1M','10001',60),
+           ('3M','10002',180), ('5M','10003',300)
+), history AS (
+    SELECT room, period_id,
+           lag(period_id,12) OVER (
+               PARTITION BY room, left(period_id,8) ORDER BY period_id
+           ) AS prior
+    FROM wingo.results
+    WHERE period_id >= to_char((now() AT TIME ZONE 'UTC')::date - 29,'YYYYMMDD')
+      AND period_id < to_char((now() AT TIME ZONE 'UTC')::date + 1,'YYYYMMDD')
+), progress AS (
+    SELECT room, count(*) AS rounds,
+           count(*) FILTER (WHERE period_id::bigint - prior::bigint = 12) AS eligible
+    FROM history GROUP BY room
+), parsed AS (
+    SELECT r.room, r.seconds, s.created_at, s.run_id, m[1] AS prediction, m[2] AS target,
+           to_date(left(m[2],8),'YYYYMMDD')::timestamp AT TIME ZONE 'UTC'
+             + right(m[2],4)::int * r.seconds * interval '1 second' AS scheduled_end
+    FROM wingo.research_runs s
+    CROSS JOIN LATERAL regexp_matches(s.report,
+        '^(BIG|SMALL) [|] Snapshot target=([0-9]{17}) ', 'gn') AS m
+    JOIN rooms r ON substring(m[2],9,5) = r.code
+    WHERE (s.latest_periods ->> r.room)::bigint + 1 = m[2]::bigint
+      AND right(m[2],4)::int BETWEEN 1 AND 86400 / r.seconds
+), first_call AS (
+    SELECT DISTINCT ON (room,target) *
+    FROM parsed ORDER BY room,target,created_at,run_id
+), checked AS (
+    SELECT f.room, f.prediction, d.size,
+           f.created_at >= f.scheduled_end - f.seconds * interval '1 second'
+           AND f.created_at < f.scheduled_end - interval '5 seconds'
+           AND (d.collected_at IS NULL OR f.created_at < d.collected_at) AS timely
+    FROM first_call f
+    LEFT JOIN wingo.results d ON d.room=f.room AND d.period_id=f.target
+), scores AS (
+    SELECT room,
+           count(*) FILTER (WHERE NOT timely) AS excluded,
+           count(*) FILTER (WHERE timely AND size IS NULL) AS unmatched,
+           count(size) FILTER (WHERE timely) AS scored,
+           count(*) FILTER (WHERE timely AND prediction=size) AS hits
+    FROM checked GROUP BY room
+)
+SELECT r.room, coalesce(p.rounds,0) AS rounds_30d, coalesce(p.eligible,0) AS eligible,
+       greatest(2000-coalesce(p.eligible,0),0) AS needed_for_training,
+       coalesce(s.excluded,0) AS excluded, coalesce(s.unmatched,0) AS unmatched,
+       coalesce(s.scored,0) AS scored, coalesce(s.hits,0) AS hits,
+       round(100.0*s.hits/nullif(s.scored,0),2) AS estimated_forward_pct
+FROM rooms r LEFT JOIN progress p USING (room) LEFT JOIN scores s USING (room)
+ORDER BY r.seconds;
+```
+
 ## Collector controls
 
 ### Run once manually
