@@ -3,7 +3,8 @@ name: WinGo research
 on:
   workflow_dispatch: {}
   schedule:
-    - cron: '17 */6 * * *'
+    # Keep the original UTC slots and add an intermediate refresh before expiry.
+    - cron: '17 */3 * * *'
 
 permissions:
   contents: read

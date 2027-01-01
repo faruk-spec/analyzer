@@ -204,7 +204,7 @@ Run this read-only query in Supabase SQL Editor. It calculates current eligibili
 
 The score uses all stored reports. It counts only the first BIG or SMALL snapshot per target, requires the next period after the stored snapshot and ignores WAIT. It excludes reports outside the target interval, within five seconds of its estimated end, or saved after the result arrived. Unmatched calls have no result yet. A blank percentage means zero scored calls.
 
-Timing assumes period 0001 starts at UTC midnight and uses the database insert timestamp. The five-second margin is a research choice. The feed does not supply a verified publication timestamp, so these estimates cannot prove a forecast preceded publication. A six-hour schedule provides at most four scheduled opportunities per room each day.
+Timing assumes period 0001 starts at UTC midnight and uses the database insert timestamp. The five-second margin is a research choice. The feed does not supply a verified publication timestamp, so these estimates cannot prove a forecast preceded publication. The three-hour schedule targets eight runs per day. GitHub may delay or skip runs.
 
 ```sql
 WITH rooms(room, code, seconds) AS (
@@ -265,7 +265,30 @@ Open [forward.sql](../research/forward.sql) and run the whole file in Supabase S
 
 The job requests only rooms missing the last scheduled result. This can generate 8,640 job runs per day, about 5,088 feed requests per day plus retries, and extra database storage. Monitor database size, cron history, feed errors and plan usage. The existing collector controls below can restore the two-minute schedule without deleting the data.
 
-After one minute run queries 2 and 3. A health entry named forward means the prediction step failed. An awaiting status indicates that the newest result was missing. Refresh after a few ticks. A 5M room may need a full round. The six-hour GitHub workflow automatically detects the new upload view on its next run. The SQL job logs WAIT until models arrive.
+After one minute run queries 2 and 3. A health entry named forward means the prediction step failed. An awaiting status indicates that the newest result was missing. Refresh after a few ticks. A 5M room may need a full round. The three-hour GitHub workflow automatically detects the new upload view on its next run. The SQL job logs WAIT until models arrive.
+
+### Check upload freshness
+
+Training is scheduled at minute 17 every three hours UTC. One missed run leaves
+six hours between on-time uploads. If the newest upload is six hours old, check
+the WinGo research workflow in Actions. If no run is active, use Run workflow
+on the default branch and verify the new run ID below. Models still expire
+after 12 hours. A recent upload can be empty while a room gathers training data.
+
+```sql
+with rooms(room) as (values ('30S'),('1M'),('3M'),('5M'))
+select r.room, m.run_id, m.uploaded_at,
+       m.uploaded_at + interval '12 hours' as expires_at,
+       case when m.uploaded_at is null then 'missing upload'
+            when m.uploaded_at < now() - interval '12 hours' then 'expired'
+            when m.uploaded_at <= now() - interval '6 hours' then 'check workflow'
+            else 'recent' end as upload_status,
+       coalesce(m.bundle->>'winner','no trained model') as model
+from rooms r left join lateral (
+    select run_id, uploaded_at, bundle from wingo.forward_models
+    where room=r.room order by uploaded_at desc limit 1
+) m on true order by r.room;
+```
 
 ### Review live decisions
 
