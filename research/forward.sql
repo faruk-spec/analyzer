@@ -53,8 +53,7 @@ declare
     action text;
     why text;
 begin
-    for r in select * from (values ('30S','10005',30),('1M','10001',60),
-            ('3M','10002',180),('5M','10003',300)) v(room,code,seconds) loop
+    for r in select * from (values ('30S','10005',30),('1M','10001',60)) v(room,code,seconds) loop
         seq := floor(extract(epoch from t-midnight)/r.seconds)::int + 1;
         prefix := to_char(t at time zone 'UTC','YYYYMMDD') || r.code;
         target_id := prefix || lpad(seq::text,4,'0');
@@ -171,7 +170,7 @@ revoke all on wingo.forward_scores from public, anon, authenticated, wingo_resea
 -- Rolling operational summary. Missed periods include results without a log,
 -- including days before installation, so start at each room's first log.
 create or replace view wingo.forward_summary as
-with rooms(room) as (values ('30S'),('1M'),('3M'),('5M')),
+with rooms(room) as (values ('30S'),('1M')),
 counts as (
     select room, min(target) as first_target, max(logged_at) as last_log,
            count(*) as logged, count(*) filter(where decision='WAIT') as waits,
@@ -197,7 +196,7 @@ with predictions as (
     select f.room,f.actual,f.previous_size,m.key as model,m.value::float8 as p
     from wingo.forward_scores f
     cross join lateral jsonb_each_text(f.probabilities) m
-    where f.logged_at >= now()-interval '7 days' and f.outcome not in ('pending','excluded')
+    where f.room in ('30S','1M') and f.logged_at >= now()-interval '7 days' and f.outcome not in ('pending','excluded')
 )
 select room,model,count(*) as rounds,
        round(100*avg(((p>=0.5)=(actual='BIG'))::int),2) as forced_hit_pct,

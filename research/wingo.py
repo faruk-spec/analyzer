@@ -14,13 +14,15 @@ from xgboost import XGBClassifier
 
 ROOMS = {"30S": ("10005", 30), "1M": ("10001", 60),
          "3M": ("10002", 180), "5M": ("10003", 300)}
+# Retain the original four-room statistical corrections for comparability.
+PREDICTION_ROOMS = ("30S", "1M")
 WINDOW = 12
 MIN_ROWS = 2000
 MIN_CALLS = 200
 
 
 def load(path):
-    rooms = {name: {} for name in ROOMS}
+    rooms = {name: {} for name in PREDICTION_ROOMS}
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         fields = set(reader.fieldnames or [])
@@ -28,6 +30,8 @@ def load(path):
             raise ValueError("Expected room, period_id, size and digit or number")
         for row in reader:
             room, pid = row["room"], row["period_id"]
+            if room in ROOMS and room not in rooms:
+                continue
             digit = row.get("digit", row.get("number"))
             error = f"Invalid result at CSV line {reader.line_num}"
             if room not in ROOMS or not pid or len(pid) != 17 or not pid.isascii() or not pid.isdigit():
@@ -115,6 +119,8 @@ def beats(hits, baseline):
 
 
 def analyze(room, records, *, forward=None):
+    if room not in PREDICTION_ROOMS:
+        return
     x, y, tail, repeats = examples(records)
     if forward is not None and len(y):
         # The live lookup is a separate model family. Its entire input is

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import psycopg
 from psycopg.types.json import Jsonb
 
-from wingo import analyze, load, render
+from wingo import PREDICTION_ROOMS, analyze, load, render
 
 # Public trust anchor documented by Supabase for shared poolers.
 # https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
@@ -37,7 +37,10 @@ def evaluate(conn, run_id, revision):
             writer = csv.writer(f)
             writer.writerow(["period_id", "room", "digit", "size"])
             with conn.cursor() as cursor:
-                cursor.execute("select period_id, room, digit, size from wingo_reports.history")
+                cursor.execute(
+                    "select period_id, room, digit, size from wingo_reports.history "
+                    "where room = any(%s::text[])", (list(PREDICTION_ROOMS),)
+                )
                 writer.writerows(cursor)
         rooms = load(path)
     if not any(rooms.values()):

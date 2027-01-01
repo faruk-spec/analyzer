@@ -22,7 +22,7 @@ with metrics as (
  select room,date_trunc('hour',logged_at) as hour, m.key as model,
  count(*) as n,sum(((m.value::numeric>=.5)=(actual='BIG'))::int) as hits
  from wingo.forward_scores cross join lateral jsonb_each_text(probabilities) m
- where logged_at>=now()-interval '24 hours' and outcome in ('wait','hit','miss')
+ where room in ('30S','1M') and logged_at>=now()-interval '24 hours' and outcome in ('wait','hit','miss')
  group by 1,2,3
 )
 select json_build_object('at',now(),'rooms',(select json_agg(rooms) from rooms),

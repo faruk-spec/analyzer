@@ -2,7 +2,7 @@
 with cutoffs(t) as (values (50),(51),(52),(53),(55),(60)),
 logs as (
     select * from wingo.forward_scores
-    where logged_at >= now() - interval '7 days'
+    where room in ('30S','1M') and logged_at >= now() - interval '7 days'
 ), predictions as (
     select room, target, run_id, logged_at, decision, reason, actual, previous_size,
            m.key as model, m.value::numeric as p

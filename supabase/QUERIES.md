@@ -208,8 +208,7 @@ Timing assumes period 0001 starts at UTC midnight and uses the database insert t
 
 ```sql
 WITH rooms(room, code, seconds) AS (
-    VALUES ('30S','10005',30), ('1M','10001',60),
-           ('3M','10002',180), ('5M','10003',300)
+    VALUES ('30S','10005',30), ('1M','10001',60)
 ), history AS (
     SELECT room, period_id,
            lag(period_id,12) OVER (
@@ -261,6 +260,8 @@ ORDER BY r.seconds;
 
 ## Phase 5 forward testing
 
+Only 30S and 1M have active forecasts and model uploads. Query 1 checks collection for all four rooms. Earlier 3M and 5M calls remain in the ledger.
+
 Open [forward.sql](../research/forward.sql) and run the whole file in Supabase SQL Editor as the original job owner. This assumes the collector and research login already exist. Do not rerun either initial setup. The transaction replaces the two-minute schedule with a [ten-second cron job](https://supabase.com/docs/guides/cron/quickstart) under the same name. If setup fails, roll back the transaction and check query 3.
 
 The job requests only rooms missing the last scheduled result. This can generate 8,640 job runs per day, about 5,088 feed requests per day plus retries, and extra database storage. Monitor database size, cron history, feed errors and plan usage. The existing collector controls below can restore the two-minute schedule without deleting the data.
@@ -276,7 +277,7 @@ on the default branch and verify the new run ID below. Models still expire
 after 12 hours. A recent upload can be empty while a room gathers training data.
 
 ```sql
-with rooms(room) as (values ('30S'),('1M'),('3M'),('5M'))
+with rooms(room) as (values ('30S'),('1M'))
 select r.room, m.run_id, m.uploaded_at,
        m.uploaded_at + interval '12 hours' as expires_at,
        case when m.uploaded_at is null then 'missing upload'
@@ -301,7 +302,7 @@ The summary covers seven days. Call percentage measures BIG or SMALL among logge
 ```sql
 select room, target, logged_at, scheduled_end, run_id, winner,
        decision, reason, actual, outcome
-from wingo.forward_scores order by logged_at desc limit 50;
+from wingo.forward_scores where room in ('30S','1M') order by logged_at desc limit 50;
 ```
 
 ### Compare the models

@@ -32,7 +32,22 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(params[:2], ("1-1", "revision"))
         self.assertEqual(params[2].obj["30S"], "20261230100050001")
         self.assertIsNone(params[2].obj["1M"])
-        self.assertEqual(params[3].count("WAIT"), 4)
+        self.assertEqual(params[3].count("WAIT"), 2)
+
+    def test_background_rooms_never_uploaded(self):
+        conn = self.connection([("20261230100050001", "30S", 8, "BIG"),
+                                ("20261230100010001", "1M", 2, "SMALL"),
+                                ("20261230100020001", "3M", 3, "SMALL"),
+                                ("20261230100030001", "5M", 7, "BIG")])
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (True,)
+        evaluate(conn, "1-2", "revision")
+        self.assertEqual(cursor.execute.call_args_list[0].args[1], (["30S", "1M"],))
+        latest, report = conn.execute.call_args.args[1][2:]
+        self.assertEqual(set(latest.obj), {"30S", "1M"})
+        self.assertEqual([row[1] for row in cursor.executemany.call_args.args[1]], ["30S", "1M"])
+        self.assertNotIn("3M", report)
+        self.assertNotIn("5M", report)
 
     def test_forward_report_is_separate(self):
         conn = self.connection([("20261230100050001", "30S", 8, "BIG")])
